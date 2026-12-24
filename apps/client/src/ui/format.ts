@@ -13,11 +13,31 @@ export function hex(value: number): string {
   return value.toString(16).toUpperCase().padStart(8, '0');
 }
 
-const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+const ROMAN_PARTS: readonly (readonly [number, string])[] = [
+  [100, 'C'],
+  [90, 'XC'],
+  [50, 'L'],
+  [40, 'XL'],
+  [10, 'X'],
+  [9, 'IX'],
+  [5, 'V'],
+  [4, 'IV'],
+  [1, 'I'],
+];
 
-/** An Ascension tier in Roman numerals, as the design writes them. */
+/** An Ascension tier or Endless stage in Roman numerals, as the design writes them. */
 export function roman(tier: number): string {
-  return ROMAN[tier - 1] ?? String(tier);
+  const n = Math.trunc(tier);
+  if (!Number.isFinite(n) || n < 1 || n >= 400) return String(tier);
+  let left = n;
+  let out = '';
+  for (const [value, glyph] of ROMAN_PARTS) {
+    while (left >= value) {
+      out += glyph;
+      left -= value;
+    }
+  }
+  return out;
 }
 
 /** Large amounts in short form: 12,400 becomes `12.4k`. */

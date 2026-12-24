@@ -249,6 +249,82 @@ export const EMPTY_MASTERY: MasteryProgress = {
   },
 };
 
+export interface ParagonMasteryPerk {
+  readonly rank: number;
+  readonly label: string;
+  readonly shortLabel: string;
+  readonly detail: string;
+}
+
+export interface ParagonMasteryBonuses {
+  readonly rank: number;
+  readonly bonusStarshards: number;
+  readonly extraMending: number;
+  readonly extraStarstrike: number;
+  readonly bonusSquads: number;
+  readonly xpMultiplierDelta: number;
+  readonly lootMultiplierDelta: number;
+  readonly unlockedPerks: readonly ParagonMasteryPerk[];
+}
+
+/**
+ * Tangible Campaign & Solo Sky-Trial passive perks unlocked as a Paragon climbs
+ * Mastery Ranks 1–10 (strictly solo/campaign so live PvP remains balanced).
+ */
+export const PARAGON_MASTERY_PERKS: readonly ParagonMasteryPerk[] = [
+  {
+    rank: 2,
+    label: '+2 Starting Starshards',
+    shortLabel: '+2 Shards',
+    detail: 'Begin Campaign & Sky-Trial raids with +2 Starshards for faster Paragon Ultimates.',
+  },
+  {
+    rank: 4,
+    label: '+1 Mending Light',
+    shortLabel: '+1 Mending',
+    detail: 'Carry +1 extra Mending Light Invocation on every Campaign & Sky-Trial assault.',
+  },
+  {
+    rank: 5,
+    label: '+15% Warden & Raid XP',
+    shortLabel: '+15% XP',
+    detail: 'Earn +15% bonus Warden Chronicle XP from completed solo sorties.',
+  },
+  {
+    rank: 7,
+    label: '+1 Frontline Squad',
+    shortLabel: '+1 Squad',
+    detail: 'Deploy +1 bonus vanguard squad (within island army cap) in Campaign & Sky-Trials.',
+  },
+  {
+    rank: 9,
+    label: '+1 Starstrike',
+    shortLabel: '+1 Starstrike',
+    detail: 'Carry +1 extra Starstrike Invocation on every Campaign & Sky-Trial assault.',
+  },
+  {
+    rank: 10,
+    label: '+20% Crowns & Dust',
+    shortLabel: '+20% Loot',
+    detail: 'Mythic Sovereign prestige: +20% Starfire Crowns & Astral Dust from raids.',
+  },
+];
+
+/** Computes active Campaign & Solo Mastery Perk bonuses for a given Paragon Mastery Rank (1..10). */
+export function paragonMasteryBonuses(rank: number): ParagonMasteryBonuses {
+  const safeRank = Math.max(1, Math.min(MAX_MASTERY_RANK, Math.floor(rank)));
+  return {
+    rank: safeRank,
+    bonusStarshards: safeRank >= 2 ? 2 : 0,
+    extraMending: safeRank >= 4 ? 1 : 0,
+    xpMultiplierDelta: safeRank >= 5 ? 0.15 : 0,
+    bonusSquads: safeRank >= 7 ? 1 : 0,
+    extraStarstrike: safeRank >= 9 ? 1 : 0,
+    lootMultiplierDelta: safeRank >= 10 ? 0.2 : 0,
+    unlockedPerks: PARAGON_MASTERY_PERKS.filter((perk) => safeRank >= perk.rank),
+  };
+}
+
 export function emptyMasteryProgress(): MasteryProgress {
   return EMPTY_MASTERY;
 }

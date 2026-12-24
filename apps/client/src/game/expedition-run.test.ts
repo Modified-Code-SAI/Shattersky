@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EXPEDITION_BEST_STORAGE_KEY,
   EXPEDITION_MAX_STAGES,
+  ascendEndless,
   buildStageSetup,
   createExpeditionRun,
   currentStageSpec,
@@ -232,5 +233,33 @@ describe('Sky-Expedition best-stage persistence', () => {
       bestStage: 5,
       victories: 0,
     });
+  });
+
+  it('ascends Stage 5 victory runs cleanly into Endless Sky-Ascension Stages 6+ with escalated setups', () => {
+    const won = onStageWon(
+      createExpeditionRun({
+        seed: 777,
+        startStage: 5,
+        activeRelics: ['meadowSigil', 'foundryRivets'],
+      }),
+      [],
+    );
+    expect(won.status).toBe('victory');
+
+    const stage6 = ascendEndless(won);
+    expect(stage6.status).toBe('active');
+    expect(stage6.stage).toBe(6);
+    expect(stage6.maxStages).toBe(6);
+    const setup6 = buildStageSetup(stage6);
+    expect(setup6.mutators).toContain('overchargedSpires');
+    expect(setup6.mutators).toContain('bossEnrage');
+    const sim6 = createSim(setup6);
+    expect(() => sim6.checksum()).not.toThrow();
+
+    const won6 = onStageWon(stage6, []);
+    expect(won6.status).toBe('victory');
+    const stage7 = ascendEndless(won6);
+    expect(stage7.stage).toBe(7);
+    expect(stageSeedOf(777, 7)).not.toBe(stageSeedOf(777, 6));
   });
 });

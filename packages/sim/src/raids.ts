@@ -320,7 +320,12 @@ export function endRaid(ctx: Ctx, raid: SimRaid, reason: RaidEndReason): void {
         updateBountyStreak(ctx, seat, defender.id, raid.sigils.length);
       }
     }
-    if (state.expedition !== null && raid.sigils.length > 0 && !state.expedition.stageCleared) {
+    if (
+      state.match.mode === 'expedition' &&
+      state.expedition !== null &&
+      raid.sigils.length > 0 &&
+      !state.expedition.stageCleared
+    ) {
       state.expedition.stageCleared = true;
       offerExpeditionRelics(state);
     }

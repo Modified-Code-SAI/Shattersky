@@ -88,14 +88,16 @@ export class Atmosphere {
     const relief = clamp(this.fogRelief, 0, 1);
     const effectiveSkyLight = mix(this.skyLight, max(this.skyLight, float(0.96)), relief.mul(0.6));
     // 1 at eye level, falling quickly to 0 overhead.
-    const towardHorizon = pow(clamp(height, 0, 1).oneMinus(), 3.2);
+    const towardHorizon = pow(max(clamp(height, 0, 1).oneMinus(), 1e-5), 3.2);
     const upper = mix(this.zenith.rgb, this.horizon.rgb, towardHorizon);
     const lower = mix(this.horizon.rgb, this.abyss.rgb, smoothstep(0, 0.5, height.negate()));
     const base = mix(lower, upper, smoothstep(-0.02, 0.02, height)).mul(effectiveSkyLight);
 
-    const facingSun = max(dot(d, this.sunDirection), 0);
+    const facingSun = max(dot(d, this.sunDirection), 1e-5);
     // A wide soft glow and a tighter bright one around the sun.
-    const halo = pow(facingSun, 6).mul(0.06).add(pow(facingSun, 90).mul(0.28));
+    const halo = pow(max(facingSun, 1e-5), 6)
+      .mul(0.06)
+      .add(pow(max(facingSun, 1e-5), 90).mul(0.28));
     let colour = base.add(this.sunLight.mul(halo).mul(0.3));
     if (options.sunDisc) {
       // The sun itself: a small disc far brighter than white, so it blooms.

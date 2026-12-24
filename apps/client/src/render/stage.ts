@@ -11,6 +11,7 @@ import type { DataIndex } from '@shattersky/data';
 import type { IslandView, SimEvent, WorldView } from '@shattersky/protocol';
 import { cameraPosition, fog, length, positionWorld } from 'three/tsl';
 import {
+  Color,
   PerspectiveCamera,
   Plane,
   Quaternion,
@@ -59,7 +60,10 @@ import { createGpu, restartGpu, type BackendName } from './gpu.ts';
 import { LAYER_FINE } from './layers.ts';
 import { clothColour, SurfaceLibrary, TEAM_COLOURS } from './materials/surface.ts';
 import { CombatLights } from './light/combat-lights.ts';
+import { LightPools } from './light/light-pools.ts';
+import { StarheartHalo } from './light/starheart-halo.ts';
 import { SunRig } from './light/sun.ts';
+import { UnitGrounding } from './light/unit-grounding.ts';
 import { BIOMES, biomeOf, type BiomeId } from './biomes.ts';
 import { HIGHMEADOW, LightState, sampleLight, type Look } from './look.ts';
 import { PostPipeline } from './post/pipeline.ts';
@@ -75,6 +79,7 @@ import {
   type QualitySettings,
 } from './quality.ts';
 import { Atmosphere, relieveLight } from './sky/atmosphere.ts';
+import { applyBossAtmosphere, bossAtmosphereOf } from './sky/boss-atmosphere.ts';
 import { planBackdrop } from './sky/backdrop-plan.ts';
 import { FAR_DETAIL } from './sky/backdrop-shape.ts';
 import { Backdrop, createFarMaterial } from './sky/backdrop.ts';
@@ -91,9 +96,21 @@ import {
   type IslandShape,
 } from './terrain/island-shape.ts';
 import { createRockMaterial, Island, type IslandTextures } from './terrain/island.ts';
+import {
+  CitadelBanners,
+  applyBannerBiome,
+  createBannerClothMaterial,
+  setBannerReducedMotion,
+} from './terrain/citadel-banners.ts';
 import { BiomeLandmarks } from './terrain/landmarks.ts';
 import { applyBiomePalette } from './terrain/palette.ts';
+import {
+  SkyShards,
+  createSkyShardMaterial,
+  setSkyShardReducedMotion,
+} from './terrain/sky-shards.ts';
 import { IslandTopologyLayer } from './terrain/topologies.ts';
+import { TrophyMonuments } from './terrain/trophy-monuments.ts';
 import { scatterShoulders } from './terrain/woods-shape.ts';
 import { createFoliageMaterial, Woods } from './terrain/woods.ts';
 
@@ -195,6 +212,12 @@ interface Ground {
   readonly brook: Brook;
   /** Bespoke scenic biome landmarks on the outer shoulders. */
   readonly landmarks: BiomeLandmarks;
+  /** Wind-swept cardinal pilgrimage heraldic standards on the outer verge. */
+  readonly banners: CitadelBanners;
+  /** Floating rocky sky-shards with glowing levitation crystals orbiting past the cliff rim. */
+  readonly shards: SkyShards;
+  /** Conquered Act Boss 3D trophy monuments on the Home Citadel & Menu Diorama. */
+  readonly trophies: TrophyMonuments;
   /** The far view laid out round this island. Null when the preset draws none. */
   backdrop: Backdrop | null;
   /** The preset the grass was last planted for, and how finely the far view was last cut. */
@@ -230,6 +253,9 @@ function disposeGround(ground: Ground): void {
   ground.woods.dispose();
   ground.brook.dispose();
   ground.landmarks.dispose();
+  ground.banners.dispose();
+  ground.shards.dispose();
+  ground.trophies.dispose();
   ground.backdrop?.dispose();
 }
 
@@ -272,6 +298,10 @@ export class Stage {
   readonly #weather = new WeatherSystem();
   readonly #atmosphere = new Atmosphere();
   readonly #light = new LightState();
+  #bossDrama = 0;
+  #bossVulnerable = 0;
+  readonly #bossTint = new Color(0x244c38);
+  readonly #bossTintTarget = new Color(0x244c38);
   readonly #sky: Sky;
   readonly #cloudSea: CloudSea;
   readonly #sunbeams: Sunbeams;
@@ -279,6 +309,9 @@ export class Stage {
   readonly #billow = createBillowTexture();
   readonly #sun: SunRig;
   readonly #combatLights: CombatLights;
+  readonly #lightPools: LightPools;
+  readonly #starheartHalo: StarheartHalo;
+  readonly #unitGrounding: UnitGrounding;
   readonly #post: PostPipeline;
   readonly #textures: IslandTextures;
   readonly #surfaces: MaterialLayers;
@@ -299,6 +332,8 @@ export class Stage {
   readonly #rockMaterial: MeshStandardNodeMaterial;
   readonly #foliageMaterial: MeshStandardNodeMaterial;
   readonly #brookMaterial: MeshStandardNodeMaterial;
+  readonly #bannerClothMaterial: MeshStandardNodeMaterial;
+  readonly #skyShardMaterial: MeshStandardNodeMaterial;
   readonly #farMaterial: MeshStandardNodeMaterial;
 
   #quality: QualitySettings;
@@ -330,6 +365,9 @@ export class Stage {
   #crowd: Crowd | null = null;
   #bosses: BossTitanLayer | null = null;
   #topology: IslandTopologyLayer | null = null;
+  #trophies: TrophyMonuments | null = null;
+  #conqueredBosses: readonly string[] = [];
+  #showTrophies = false;
   readonly #paragonSkinTints = new Map<
     string,
     { readonly owner: number; readonly type: string; readonly hex: number }
@@ -435,6 +473,7 @@ export class Stage {
     this.#look = options.look ?? HIGHMEADOW;
     applyBiomePalette(BIOMES.highmeadow.terrain);
     applyBrookBiome('highmeadow');
+    applyBannerBiome('highmeadow');
     this.#hints = hints;
     this.software = hints.software;
     this.#quality = settingsFor(quality, auto, hints);
@@ -447,6 +486,8 @@ export class Stage {
     this.#rockMaterial = createRockMaterial(textures, this.#atmosphere, hints.software);
     this.#foliageMaterial = createFoliageMaterial(textures.noise, this.#billow, this.#atmosphere);
     this.#brookMaterial = createBrookMaterial(textures.noise, this.#atmosphere);
+    this.#bannerClothMaterial = createBannerClothMaterial(this.#atmosphere);
+    this.#skyShardMaterial = createSkyShardMaterial(this.#atmosphere);
     this.#farMaterial = createFarMaterial(textures.noise, this.#atmosphere);
     this.stats = {
       frameMs: 16.7,
@@ -458,6 +499,8 @@ export class Stage {
       renderScale: this.#quality.renderScale,
     };
     this.#reducedMotion = options.reducedMotion ?? asksForLessMotion();
+    setBannerReducedMotion(this.#reducedMotion);
+    setSkyShardReducedMotion(this.#reducedMotion);
     this.#requestedShake = options.shake ?? (this.#reducedMotion ? 0 : 1);
     this.#shake.strength = this.#reducedMotion ? 0 : this.#requestedShake;
     this.#fogRelief =
@@ -481,6 +524,12 @@ export class Stage {
     this.scene.add(this.#wildlife.group);
     this.#sun = new SunRig(this.scene, this.#quality);
     this.#combatLights = new CombatLights(this.scene, this.#quality.name);
+    this.#lightPools = new LightPools(this.#atmosphere);
+    this.scene.add(this.#lightPools.mesh);
+    this.#starheartHalo = new StarheartHalo();
+    this.scene.add(this.#starheartHalo.mesh);
+    this.#unitGrounding = new UnitGrounding();
+    this.scene.add(this.#unitGrounding.shadowMesh, this.#unitGrounding.auraMesh);
     this.#particles = new Particles(this.#atmosphere, textures.noise, this.#quality);
     this.scene.add(this.#particles.group);
     this.scene.add(this.#arcs.group);
@@ -575,11 +624,15 @@ export class Stage {
     this.#look = profile.look;
     applyBiomePalette(profile.terrain);
     applyBrookBiome(profile.id);
+    applyBannerBiome(profile.id);
     for (const ground of this.#grounds.values()) {
       ground.brook.setBiome(profile.id);
       ground.landmarks.setBiome(profile.id);
     }
     this.#wildlife.setBiome(profile.id);
+    this.#sky.setBiomePhenomena(profile.id);
+    this.#cloudSea.setBiomePhenomena(profile.id);
+    this.#sunbeams.setBiome(profile.id);
     this.#post.setGrade(profile.look.grade);
     this.#weather.setBiome(profile.weather);
     // Re-photograph sky environment lighting on the next frame for the new sky palette.
@@ -592,6 +645,15 @@ export class Stage {
     if (hex === null) this.#paragonSkinTints.delete(key);
     else this.#paragonSkinTints.set(key, { owner, type: paragonType, hex });
     this.#crowd?.setSkinTint(owner, paragonType, hex);
+  }
+
+  /** Updates conquered Act Boss Trophy Monuments displayed on the Home Citadel & Menu Diorama. */
+  setConqueredBosses(bossIds: readonly string[], visible = true): void {
+    this.#conqueredBosses = [...bossIds];
+    this.#showTrophies = visible;
+    if (this.#trophies !== null) {
+      this.#trophies.setConqueredBosses(visible ? this.#conqueredBosses : []);
+    }
   }
 
   /**
@@ -621,6 +683,8 @@ export class Stage {
     this.#telegraphs.clear();
     this.#director?.clear();
     this.#combatLights.clear();
+    this.#lightPools.clear();
+    this.#unitGrounding.clear();
     if (this.#nextModels !== null) this.#swapModels(this.#nextModels);
 
     const shape = shapeOf(island);
@@ -648,11 +712,15 @@ export class Stage {
       // The one shown last is kept longest.
       this.#grounds.set(shapeKey, ground);
       ground.landmarks.setBiome(this.#biome);
+      ground.trophies.setConqueredBosses(this.#showTrophies ? this.#conqueredBosses : []);
       this.scene.add(
         ground.woods.group,
         ground.brook.group,
         ground.island.group,
         ground.landmarks.group,
+        ground.banners.group,
+        ground.shards.mesh,
+        ground.trophies.group,
       );
       this.scene.add(ground.grass.group);
       this.#terrain = ground;
@@ -660,6 +728,7 @@ export class Stage {
       this.#grass = ground.grass;
       this.#brook = ground.brook;
       this.#landmarks = ground.landmarks;
+      this.#trophies = ground.trophies;
       this.#showFarView();
       for (const [key, old] of this.#grounds) {
         if (this.#grounds.size <= GROUNDS_KEPT) break;
@@ -972,6 +1041,7 @@ export class Stage {
   clearFovPulse(): void {
     this.#fovOffset = 0;
     this.#fovPulse = null;
+    this.#post.setClimaxPulse(0);
   }
 
   /**
@@ -980,12 +1050,64 @@ export class Stage {
    */
   prepare(world: WorldView, seconds: number, blend = 1): void {
     this.#latest = world;
+    const bossAtmo = bossAtmosphereOf(world, this.#viewedIsland);
+    const rate = Math.min(1, Math.max(0.02, seconds * 1.8));
+    this.#bossDrama += (bossAtmo.drama - this.#bossDrama) * rate;
+    this.#bossVulnerable +=
+      ((bossAtmo.vulnerable ? 1 : 0) - this.#bossVulnerable) * Math.min(1, seconds * 4.5);
+    this.#bossTintTarget.setHex(bossAtmo.tintHex);
+    this.#bossTint.lerp(this.#bossTintTarget, rate);
+    this.#cloudSea.setBossDrama(
+      this.#reducedMotion ? this.#bossDrama * 0.45 : this.#bossDrama,
+      this.#bossTint,
+    );
     this.#updateLight();
     if (this.#topology !== null && this.#viewedIsland !== null) {
       const viewed = world.islands.find((entry) => entry.id === this.#viewedIsland);
       this.#topology.syncCrumbles(viewed?.rimCrumbles);
     }
     this.#structures?.sync(world, seconds, this.#time);
+    if (this.#viewedIsland !== null) {
+      const extraPools: {
+        readonly x: number;
+        readonly y?: number;
+        readonly z: number;
+        readonly colour: number;
+        readonly radius: number;
+        readonly strength: number;
+      }[] = [];
+      if (this.#showTrophies && this.#trophies !== null) {
+        for (const p of this.#trophies.placements) {
+          extraPools.push({
+            x: p.x,
+            y: p.y + 0.14,
+            z: p.z,
+            colour: p.glowHex,
+            radius: 2.8,
+            strength: 0.34,
+          });
+        }
+      }
+      if (this.#landmarks !== null) {
+        for (const pool of this.#landmarks.lightPools()) {
+          extraPools.push(pool);
+        }
+      }
+      this.#lightPools.sync(
+        world,
+        this.#viewedIsland,
+        this.#data,
+        extraPools.length > 0 ? extraPools : undefined,
+      );
+      this.#starheartHalo.sync(
+        world,
+        this.#viewedIsland,
+        this.#data,
+        this.#time,
+        this.#reducedMotion,
+      );
+      this.#unitGrounding.sync(world, this.#viewedIsland, this.#data, this.#time);
+    }
     this.#crowd?.sync(world, blend, seconds);
     this.#bosses?.sync(world, blend, seconds, this.#time, this.#telegraphs);
     this.#skyship.sync(world, seconds, this.#time);
@@ -1019,6 +1141,7 @@ export class Stage {
       this.#time,
       this.#reducedMotion ? this.#weather.flashBoost * 0.25 : this.#weather.flashBoost,
     );
+    this.#trophies?.update(this.#time, this.#reducedMotion, seconds, this.#particles);
     this.#terrain?.backdrop?.update(this.#time, this.#reducedMotion);
     const area = this.#islandArea;
     if (area !== null) {
@@ -1039,13 +1162,16 @@ export class Stage {
         const t = pulse.age / pulse.attack;
         const eased = Math.sin(t * Math.PI * 0.5);
         this.#fovOffset = pulse.startOffset + (pulse.peakDelta - pulse.startOffset) * eased;
+        this.#post.setClimaxPulse(eased);
       } else if (pulse.age < pulse.attack + pulse.release) {
         const t = (pulse.age - pulse.attack) / pulse.release;
         const remain = 1 - t;
         this.#fovOffset = pulse.peakDelta * remain * remain;
+        this.#post.setClimaxPulse(remain * remain * 0.85);
       } else {
         this.#fovOffset = 0;
         this.#fovPulse = null;
+        this.#post.setClimaxPulse(0);
       }
     }
     this.#particles.update(seconds, this.camera);
@@ -1158,6 +1284,8 @@ export class Stage {
     this.#bosses?.setReducedMotion(next);
     this.#director?.setReducedMotion(next);
     this.#refraction.setReducedMotion(next);
+    setBannerReducedMotion(next);
+    setSkyShardReducedMotion(next);
   }
 
   /** How clearly small things read in the picture. See post/sharpness.ts. */
@@ -1224,12 +1352,17 @@ export class Stage {
     this.#rockMaterial.dispose();
     this.#foliageMaterial.dispose();
     this.#brookMaterial.dispose();
+    this.#bannerClothMaterial.dispose();
+    this.#skyShardMaterial.dispose();
     this.#farMaterial.dispose();
     this.#models.dispose();
     this.#nextModels?.library.dispose();
     this.#nextModels = null;
     this.#post.dispose();
     this.#combatLights.dispose();
+    this.#lightPools.dispose();
+    this.#starheartHalo.dispose();
+    this.#unitGrounding.dispose();
     this.#sun.dispose();
     this.#sky.dispose();
     this.#cloudSea.dispose();
@@ -1397,17 +1530,31 @@ export class Stage {
     brook.setBiome(this.#biome);
     const landmarks = new BiomeLandmarks(shape, scatter, this.#library);
     landmarks.setBiome(this.#biome);
+    const banners = new CitadelBanners(
+      shape,
+      scatter,
+      this.#library,
+      this.#atmosphere,
+      this.#bannerClothMaterial,
+    );
+    const shards = new SkyShards(shape, this.#atmosphere, this.#skyShardMaterial);
+    const trophies = new TrophyMonuments(shape, this.#library);
+    trophies.setConqueredBosses(this.#showTrophies ? this.#conqueredBosses : []);
     return {
       shape,
       woods: this.#plantWoods(shape, scatter),
       brook,
       landmarks,
+      banners,
+      shards,
+      trophies,
       island: new Island(
         shape,
         scatter,
         this.#textures,
         this.#quality.name === 'low' ? ISLAND_DETAIL.reduced : ISLAND_DETAIL.full,
         this.#rockMaterial,
+        this.#atmosphere,
       ),
       grass: new Grass(
         shape,
@@ -1496,9 +1643,13 @@ export class Stage {
     ground.woods.group.removeFromParent();
     ground.brook.group.removeFromParent();
     ground.landmarks.group.removeFromParent();
+    ground.banners.group.removeFromParent();
+    ground.shards.mesh.removeFromParent();
+    ground.trophies.group.removeFromParent();
     ground.backdrop?.group.removeFromParent();
     this.#terrain = null;
     this.#landmarks = null;
+    this.#trophies = null;
   }
 
   #applyQuality(name: QualityName): void {
@@ -1543,6 +1694,14 @@ export class Stage {
   #updateLight(): void {
     sampleLight(this.#look, this.dayTime, this.#light);
     relieveLight(this.#light, this.#fogRelief);
+    applyBossAtmosphere(
+      this.#light,
+      this.#bossDrama,
+      this.#bossVulnerable,
+      this.#time,
+      this.#reducedMotion,
+      this.#bossTint,
+    );
     const flash = this.#reducedMotion ? this.#weather.flashBoost * 0.2 : this.#weather.flashBoost;
     if (flash > 0.005) {
       this.#light.sunIntensity += flash * 2.2;

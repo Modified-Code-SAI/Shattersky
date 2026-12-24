@@ -6,9 +6,11 @@ import {
   filterStrongholds,
   mergeLeaderboard,
   mergeStrongholds,
+  queryStrongholds,
   sanitiseLeaderboardEntry,
   sanitiseStronghold,
   showcaseStrongholds,
+  strongholdDefenseSummary,
   type LeaderboardEntry,
 } from './community.ts';
 
@@ -80,7 +82,7 @@ describe('community strongholds & leaderboard', () => {
     const local: LeaderboardEntry = {
       uid: 'local-warden',
       name: 'Austin',
-      campaignStars: 28,
+      campaignStars: 44,
       masteryRank: 22,
       wins: 15,
       renown: 110,
@@ -95,12 +97,12 @@ describe('community strongholds & leaderboard', () => {
     expect(merged[localIdx]?.name).toBe('Austin');
   });
 
-  it('sanitises leaderboard rows and filters strongholds by biome', () => {
+  it('sanitises leaderboard rows, computes defense ratings, and filters/sorts strongholds', () => {
     expect(sanitiseLeaderboardEntry({ uid: 'u1', name: 'Wren', campaignStars: 999 })).toMatchObject(
       {
         uid: 'u1',
         name: 'Wren',
-        campaignStars: 36,
+        campaignStars: 60,
         masteryRank: 4,
         citadelBiome: 'highmeadow',
       },
@@ -111,5 +113,19 @@ describe('community strongholds & leaderboard', () => {
     const merged = mergeStrongholds([], null, showcases);
     expect(filterStrongholds(merged, 'all')).toHaveLength(4);
     expect(filterStrongholds(merged, 'stormpeak')).toHaveLength(1);
+
+    const byDefense = queryStrongholds(merged, data, { biome: 'all', query: '', sort: 'defense' });
+    expect(byDefense).toHaveLength(4);
+    expect(strongholdDefenseSummary(byDefense[0]!, data).rating).toBeGreaterThanOrEqual(
+      strongholdDefenseSummary(byDefense[3]!, data).rating,
+    );
+
+    const search = queryStrongholds(merged, data, {
+      biome: 'all',
+      query: 'obsidian',
+      sort: 'featured',
+    });
+    expect(search).toHaveLength(1);
+    expect(search[0]?.id).toBe('showcase-stormpeak-anvil');
   });
 });

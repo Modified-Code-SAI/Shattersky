@@ -1051,7 +1051,28 @@ export class StructureLayer {
     const hpRatio = structure.maxHp > 0 ? structure.hp / structure.maxHp : 1;
     const isCore = building.def.category === 'core';
     const highTier = structure.level >= 4 && building.def.category !== 'trap';
-    if (hpRatio >= 0.5 && !isCore && !highTier) return;
+    const type = building.def.id;
+    const isHearth =
+      type === 'invocationForge' ||
+      type === 'warHall' ||
+      type === 'quarry' ||
+      type === 'musterField' ||
+      type === 'wispLodge' ||
+      type === 'garrisonHall';
+    const isArcane =
+      type === 'aetherWell' ||
+      type === 'aetherCistern' ||
+      type === 'starOrrery' ||
+      type === 'researchSpire' ||
+      type === 'paragonSanctum' ||
+      type === 'shardReliquary';
+    const isBeacon =
+      type === 'sunlance' ||
+      type === 'prismTower' ||
+      type === 'watchspire' ||
+      type === 'stormpiercer' ||
+      type === 'cometcaster';
+    if (hpRatio >= 0.5 && !isCore && !highTier && !isHearth && !isArcane && !isBeacon) return;
 
     building.ambient += seconds * this.#ambientScale;
     const random = particles.random;
@@ -1126,28 +1147,118 @@ export class StructureLayer {
     }
 
     // L4-L5 upgraded buildings: subtle rising golden-cyan rune aura motes.
-    const auraInterval = structure.level >= 5 ? 0.9 : 1.55;
-    if (building.ambient < auraInterval) return;
-    building.ambient = 0;
-    const angle = time * 0.65 + random() * Math.PI * 2;
-    const radius =
-      Math.max(building.box.max.x - building.box.min.x, building.box.max.z - building.box.min.z) *
-      (0.32 + random() * 0.18);
-    particles.light({
-      x: building.root.position.x + Math.cos(angle) * radius,
-      y: Math.max(0.7, building.top * (0.45 + random() * 0.35)),
-      z: building.root.position.z + Math.sin(angle) * radius,
-      vx: -Math.sin(angle) * 0.12,
-      vy: 0.35 + random() * 0.35,
-      vz: Math.cos(angle) * 0.12,
-      size: 0.06 + random() * 0.04,
-      grow: 0.015,
-      life: 1.1 + random() * 0.5,
-      colour: structure.level >= 5 ? (random() < 0.5 ? 0xffe494 : 0x8be4ff) : 0xffe08a,
-      bright: 1.75,
-      alpha: 0.72,
-      drag: 0.3,
-    });
+    if (highTier) {
+      const auraInterval = structure.level >= 5 ? 0.9 : 1.55;
+      if (building.ambient < auraInterval) return;
+      building.ambient = 0;
+      const angle = time * 0.65 + random() * Math.PI * 2;
+      const radius =
+        Math.max(building.box.max.x - building.box.min.x, building.box.max.z - building.box.min.z) *
+        (0.32 + random() * 0.18);
+      particles.light({
+        x: building.root.position.x + Math.cos(angle) * radius,
+        y: Math.max(0.7, building.top * (0.45 + random() * 0.35)),
+        z: building.root.position.z + Math.sin(angle) * radius,
+        vx: -Math.sin(angle) * 0.12,
+        vy: 0.35 + random() * 0.35,
+        vz: Math.cos(angle) * 0.12,
+        size: 0.06 + random() * 0.04,
+        grow: 0.015,
+        life: 1.1 + random() * 0.5,
+        colour: structure.level >= 5 ? (random() < 0.5 ? 0xffe494 : 0x8be4ff) : 0xffe08a,
+        bright: 1.75,
+        alpha: 0.72,
+        drag: 0.3,
+      });
+      return;
+    }
+
+    // Living Stronghold micro-life for healthy Tier 1–3 buildings (zero extra draw calls):
+    if (isHearth) {
+      // Gentle chimney hearth wisps & occasional forge spark on workshops and halls.
+      if (building.ambient < 2.15) return;
+      building.ambient = 0;
+      const x = building.root.position.x + (random() - 0.5) * 0.45;
+      const z = building.root.position.z + (random() - 0.5) * 0.45;
+      const y = Math.max(0.9, building.top * 0.88);
+      particles.dust({
+        x,
+        y,
+        z,
+        vx: 0.14 + (random() - 0.5) * 0.12,
+        vy: 0.42 + random() * 0.24,
+        vz: (random() - 0.5) * 0.12,
+        size: 0.22 + random() * 0.14,
+        grow: 0.65,
+        life: 1.85 + random() * 0.65,
+        colour: 0xeae5db,
+        alpha: 0.17,
+        drag: 0.38,
+      });
+      if ((type === 'invocationForge' || type === 'warHall') && random() < 0.45) {
+        particles.light({
+          x,
+          y: y + 0.05,
+          z,
+          vx: (random() - 0.5) * 0.28,
+          vy: 0.68 + random() * 0.45,
+          vz: (random() - 0.5) * 0.28,
+          size: 0.055 + random() * 0.03,
+          grow: 0.01,
+          life: 0.85 + random() * 0.4,
+          colour: 0xffc663,
+          bright: 1.8,
+          alpha: 0.76,
+          drag: 0.5,
+        });
+      }
+      return;
+    }
+
+    if (isArcane) {
+      // Serene rising cerulean-gold aether droplets around wells, spires, and sanctums.
+      if (building.ambient < 1.95) return;
+      building.ambient = 0;
+      const angle = time * 0.7 + random() * Math.PI * 2;
+      const radius = 0.35 + random() * 0.45;
+      particles.light({
+        x: building.root.position.x + Math.cos(angle) * radius,
+        y: Math.max(0.7, building.top * (0.55 + random() * 0.35)),
+        z: building.root.position.z + Math.sin(angle) * radius,
+        vx: -Math.sin(angle) * 0.12,
+        vy: 0.36 + random() * 0.28,
+        vz: Math.cos(angle) * 0.12,
+        size: 0.065 + random() * 0.035,
+        grow: 0.015,
+        life: 1.3 + random() * 0.55,
+        colour: random() < 0.72 ? 0x8be9ff : 0xffe494,
+        bright: 1.65,
+        alpha: 0.74,
+        drag: 0.3,
+      });
+      return;
+    }
+
+    if (isBeacon) {
+      // Subtle lantern / prism spark glint near defensive tower crowns.
+      if (building.ambient < 2.65) return;
+      building.ambient = 0;
+      particles.light({
+        x: building.root.position.x + (random() - 0.5) * 0.35,
+        y: Math.max(1.1, building.top * 0.92),
+        z: building.root.position.z + (random() - 0.5) * 0.35,
+        vx: (random() - 0.5) * 0.18,
+        vy: 0.28 + random() * 0.22,
+        vz: (random() - 0.5) * 0.18,
+        size: 0.06 + random() * 0.03,
+        grow: 0.01,
+        life: 0.95 + random() * 0.4,
+        colour: type === 'sunlance' || type === 'watchspire' ? 0xffe08a : 0x9cecff,
+        bright: 1.75,
+        alpha: 0.72,
+        drag: 0.35,
+      });
+    }
   }
 
   /** Lays out every wall piece again. Only runs when a wall is added, removed, upgraded or knocked down. */

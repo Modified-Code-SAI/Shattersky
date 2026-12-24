@@ -7,7 +7,19 @@
  * for a beam, and it thins away to nothing as it ends. All the strokes
  * together are one drawing command.
  */
-import { attribute } from 'three/tsl';
+import {
+  abs,
+  attribute,
+  dot,
+  float,
+  max,
+  mix,
+  normalView,
+  normalize,
+  positionViewDirection,
+  pow,
+  vec3,
+} from 'three/tsl';
 import {
   AdditiveBlending,
   BufferAttribute,
@@ -275,7 +287,7 @@ export function arcFade(t: number): number {
 /** The most bars alive at once. A beam is one, a leap of lightning up to nine. */
 const MAX_BARS = 320;
 
-/** A square bar one unit long along +Z and one unit thick, open at its ends. */
+/** A square bar one unit long along +Z and one unit thick, open at its ends, with smooth radial normals. */
 function barGeometry(): BufferGeometry {
   const corners: readonly (readonly [number, number])[] = [
     [0.5, 0],
@@ -285,14 +297,23 @@ function barGeometry(): BufferGeometry {
   ];
   const origin = [0, 0] as const;
   const points: number[] = [];
+  const normals: number[] = [];
   for (let i = 0; i < 4; i++) {
     const [ax, ay] = corners[i] ?? origin;
     const [bx, by] = corners[(i + 1) % 4] ?? origin;
     points.push(ax, ay, -0.5, bx, by, -0.5, bx, by, 0.5);
     points.push(ax, ay, -0.5, bx, by, 0.5, ax, ay, 0.5);
+    // Outward radial normals let the fragment shader isolate the white-hot inner filament core.
+    const anx = ax * 2;
+    const any = ay * 2;
+    const bnx = bx * 2;
+    const bny = by * 2;
+    normals.push(anx, any, 0, bnx, bny, 0, bnx, bny, 0);
+    normals.push(anx, any, 0, bnx, bny, 0, anx, any, 0);
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3));
   return geometry;
 }
 
@@ -327,7 +348,15 @@ export class Arcs {
     this.#tint.setUsage(DynamicDrawUsage);
     geometry.setAttribute('arcTint', this.#tint);
     this.#material = new MeshBasicNodeMaterial();
-    this.#material.colorNode = attribute('arcTint', 'vec3');
+    // Dual-core incandescent plasma filament (0 extra draw calls): white-hot centerline
+    // core surrounded by rich colored electric corona along grazing edges.
+    const arcTint = attribute('arcTint', 'vec3');
+    const facingCore = pow(
+      max(abs(dot(normalize(normalView), positionViewDirection)), float(1e-5)),
+      float(1.8),
+    );
+    const hotCore = max(arcTint, vec3(0.95, 0.94, 0.92)).mul(1.45);
+    this.#material.colorNode = mix(arcTint.mul(0.82), hotCore, facingCore.mul(0.68));
     // A stroke is light, so the haze does not dim it. It adds to what is
     // behind it, so that as it fades toward black it fades out, and does not
     // leave a dark line hanging in the air for its last moments.

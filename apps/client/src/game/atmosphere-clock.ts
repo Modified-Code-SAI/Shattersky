@@ -8,6 +8,26 @@ import type { Scenario } from './scenarios.ts';
 
 export type ShellState = 'title' | 'playing' | 'paused' | 'gameover';
 
+export type CitadelSkyMood = 'dawn' | 'noon' | 'dusk' | 'starfall';
+
+export const CITADEL_SKY_MOODS: readonly {
+  readonly id: CitadelSkyMood;
+  readonly label: string;
+  readonly dayTime: number;
+}[] = [
+  { id: 'dawn', label: 'Dawn', dayTime: 0.04 },
+  { id: 'noon', label: 'Noon', dayTime: 0.2 },
+  { id: 'dusk', label: 'Dusk', dayTime: 0.79 },
+  { id: 'starfall', label: 'Starfall', dayTime: 0.97 },
+];
+
+const MOOD_TIME: Readonly<Record<CitadelSkyMood, number>> = {
+  dawn: 0.04,
+  noon: 0.2,
+  dusk: 0.79,
+  starfall: 0.97,
+};
+
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
 }
@@ -24,9 +44,10 @@ export function targetDayTime(
   world: WorldView,
   screen: Screen,
   scenarioKind: Scenario['kind'],
+  citadelMood: CitadelSkyMood = 'noon',
 ): number {
   if (screen === 'menu') return 0.38;
-  if (scenarioKind === 'builder') return 0.2;
+  if (scenarioKind === 'builder') return MOOD_TIME[citadelMood] ?? 0.2;
   if (scenarioKind === 'provingGround' || scenarioKind === 'ownRaid') return 0.64;
 
   const { phase, matchEndsTick } = world.match;

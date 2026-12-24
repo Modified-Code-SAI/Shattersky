@@ -7,6 +7,8 @@
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { StructureCategory } from '@shattersky/data';
+import { CITADEL_SKY_MOODS } from '../game/atmosphere-clock.ts';
+import { citadelDefenseSummary } from '../game/blueprint.ts';
 import { PRESETS } from '../game/presets.ts';
 import type { DrawerTab, FrontMeaning } from '../game/tools/build-tool.ts';
 import { BIOME_LIST } from '../render/biomes.ts';
@@ -712,7 +714,7 @@ export function WardenCard({ power, actions }: { power: WardenCardModel; actions
       {cooling ? (
         <span class="cd-sweep" aria-hidden="true" style={{ transform: `scaleX(${sweep})` }} />
       ) : null}
-      {power.key === '' ? null : <span class="key">{power.key}</span>}
+      <Portrait id={power.id} keyLabel={power.key} />
       <span class="name">{power.name}</span>
       <span class="role">{power.does}</span>
       <span class="count">{cooling ? `${power.cooldown}s` : <Price price={power.price} />}</span>
@@ -814,6 +816,7 @@ export function BuildHud({
   model,
   guided,
   guidedUnit,
+  bossMonumentsCount = 0,
   actions,
 }: {
   model: BuildModel;
@@ -821,6 +824,8 @@ export function BuildHud({
   guided: string | null;
   /** The troop the guide's hint names, by its id. Null when it names none. */
   guidedUnit: string | null;
+  /** Count of conquered Act Boss 3D Trophy Monuments standing on the Home Citadel (0..4). */
+  bossMonumentsCount?: number;
   actions: UiActions;
 }) {
   const selection = model.selection;
@@ -895,43 +900,21 @@ export function BuildHud({
       <aside class="panel plan" aria-label="Your stronghold">
         <h2>{model.sandbox ? 'Home Citadel' : 'Stronghold'}</h2>
         {model.sandbox ? (
-          <>
-            <div class="tiers" role="group" aria-label="Ascension tier">
-              {TIERS.map((tier) => (
-                <button
-                  type="button"
-                  key={tier}
-                  class={tier === model.tier ? 'tier selected' : 'tier'}
-                  aria-pressed={tier === model.tier}
-                  onClick={() => actions.setTier(tier)}
-                  data-testid={`tier-${tier}`}
-                  title={`Build with the limits of Ascension tier ${roman(tier)}`}
-                >
-                  {roman(tier)}
-                </button>
-              ))}
-            </div>
-            <div class="biome-picker" role="group" aria-label="Home Citadel sky biome">
-              {BIOME_LIST.map((entry) => {
-                const active = (model.biome ?? 'highmeadow') === entry.id;
-                return (
-                  <button
-                    type="button"
-                    key={entry.id}
-                    class={active ? 'biome-btn selected' : 'biome-btn'}
-                    aria-pressed={active}
-                    style={{ '--biome-accent': entry.accentHex }}
-                    onClick={() => actions.setCitadelBiome(entry.id)}
-                    data-testid={`citadel-biome-${entry.id}`}
-                    title={`${entry.name}: ${entry.subtitle}`}
-                  >
-                    <span class="biome-swatch" aria-hidden="true" />
-                    <span>{entry.shortName}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </>
+          <div class="tiers" role="group" aria-label="Ascension tier">
+            {TIERS.map((tier) => (
+              <button
+                type="button"
+                key={tier}
+                class={tier === model.tier ? 'tier selected' : 'tier'}
+                aria-pressed={tier === model.tier}
+                onClick={() => actions.setTier(tier)}
+                data-testid={`tier-${tier}`}
+                title={`Build with the limits of Ascension tier ${roman(tier)}`}
+              >
+                {roman(tier)}
+              </button>
+            ))}
+          </div>
         ) : null}
         <p class="dim" data-testid="structure-count">
           {model.structures.count} of {model.structures.limit} buildings
@@ -959,7 +942,7 @@ export function BuildHud({
         {!model.sandbox && model.buildNext !== null ? (
           <BuildNext next={model.buildNext} actions={actions} />
         ) : null}
-        {/* The middle scrolls when it is long, so the buttons under it never leave the screen. */}
+        {/* The middle scrolls when it is long, so the selection controls and primary buttons never collide or leave the screen. */}
         <div class="plan-body">
           {model.sandbox ? null : <Works works={model.works} making={model.making} />}
           {model.rearm === null ? null : <Rearm rearm={model.rearm} actions={actions} />}
@@ -971,27 +954,138 @@ export function BuildHud({
           {model.army === null ? null : (
             <Army army={model.army} paragon={model.paragon} guided={guidedUnit} actions={actions} />
           )}
+          {model.sandbox ? (
+            <div class="citadel-tools">
+              <div class="biome-picker" role="group" aria-label="Home Citadel sky biome">
+                {BIOME_LIST.map((entry) => {
+                  const active = (model.biome ?? 'highmeadow') === entry.id;
+                  return (
+                    <button
+                      type="button"
+                      key={entry.id}
+                      class={active ? 'biome-btn selected' : 'biome-btn'}
+                      aria-pressed={active}
+                      style={{ '--biome-accent': entry.accentHex }}
+                      onClick={() => actions.setCitadelBiome(entry.id)}
+                      data-testid={`citadel-biome-${entry.id}`}
+                      title={`${entry.name}: ${entry.subtitle}`}
+                    >
+                      <span class="biome-swatch" aria-hidden="true" />
+                      <span>{entry.shortName}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div class="citadel-mood-picker" role="group" aria-label="Home Citadel sky lighting">
+                {CITADEL_SKY_MOODS.map((entry) => {
+                  const active = (model.mood ?? 'noon') === entry.id;
+                  return (
+                    <button
+                      type="button"
+                      key={entry.id}
+                      class={active ? 'mood-btn selected' : 'mood-btn'}
+                      aria-pressed={active}
+                      onClick={() => actions.setCitadelMood?.(entry.id)}
+                      data-testid={`citadel-mood-${entry.id}`}
+                      title={`Preview Home Citadel under ${entry.label} lighting`}
+                    >
+                      {entry.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {(() => {
+                const def = citadelDefenseSummary(model.cards, model.tier, model.synergyCount ?? 0);
+                const nextGrade =
+                  def.rating >= 2400
+                    ? null
+                    : def.rating >= 1700
+                      ? { label: 'Sovereign Keep', target: 2400 }
+                      : def.rating >= 1150
+                        ? { label: 'Citadel', target: 1700 }
+                        : def.rating >= 700
+                          ? { label: 'Bastion', target: 1150 }
+                          : { label: 'Fortified', target: 700 };
+                const gradeShare =
+                  nextGrade === null ? 1 : Math.min(1, def.rating / nextGrade.target);
+                const synergies = model.synergyCount ?? 0;
+                return (
+                  <div class="citadel-defense-badge" data-testid="citadel-defense-rating">
+                    <div class="citadel-defense-top">
+                      <span class="dim small">Defense Rating</span>
+                      <strong>
+                        {def.rating} · {def.grade}
+                      </strong>
+                    </div>
+                    <div class="citadel-grade-track" data-testid="citadel-grade-progress">
+                      <Bar share={gradeShare} />
+                      <span class="dim small">
+                        {nextGrade === null
+                          ? '✦ Peak Sovereign Keep Rank'
+                          : `${nextGrade.target - def.rating} to ${nextGrade.label}`}
+                      </span>
+                    </div>
+                    <span class="dim small">
+                      {def.defenses} Defenses · {def.traps} Traps · {def.walls} Walls
+                    </span>
+                    <span class="citadel-monument-row small" data-testid="citadel-monument-count">
+                      <span>Boss Trophy Monuments</span>
+                      <strong class="tabular">{bossMonumentsCount} / 4</strong>
+                    </span>
+                    <span class="citadel-synergy-tip small" data-testid="citadel-synergy-tip">
+                      {synergies >= 3
+                        ? `✦ ${synergies} Active Synergies (+${synergies * 85} Rating)`
+                        : 'Tip: Cluster Defenses near Wells, Walls & Starheart for +85 Synergy Rating'}
+                    </span>
+                  </div>
+                );
+              })()}
+              <div class="presets" role="group" aria-label="Starter fortress layouts">
+                <span class="dim small presets-label">Starter layouts</span>
+                <div class="row presets-row">
+                  {PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      class="quiet preset-btn"
+                      title={`${preset.name}: ${preset.summary}`}
+                      onClick={() => actions.applyPreset(preset.id)}
+                      data-testid={`preset-${preset.id}`}
+                    >
+                      {preset.shortName}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {actions.saveBlueprintSlot !== undefined &&
+              actions.loadBlueprintSlot !== undefined ? (
+                <div class="blueprint-slots" role="group" aria-label="Tier blueprint slots">
+                  <button
+                    type="button"
+                    class="quiet"
+                    onClick={() => actions.saveBlueprintSlot?.(model.tier)}
+                    data-testid="blueprint-slot-save"
+                    title={`Save current layout into Tier ${roman(model.tier)} slot`}
+                  >
+                    Save T{roman(model.tier)} slot
+                  </button>
+                  <button
+                    type="button"
+                    class="quiet"
+                    onClick={() => actions.loadBlueprintSlot?.(model.tier)}
+                    data-testid="blueprint-slot-load"
+                    title={`Load saved Tier ${roman(model.tier)} slot`}
+                  >
+                    Load T{roman(model.tier)} slot
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         {model.sandbox ? (
           <div class="stack">
-            <div class="presets" role="group" aria-label="Starter fortress layouts">
-              <span class="dim small presets-label">Starter layouts</span>
-              <div class="row presets-row">
-                {PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    class="quiet preset-btn"
-                    title={`${preset.name}: ${preset.summary}`}
-                    onClick={() => actions.applyPreset(preset.id)}
-                    data-testid={`preset-${preset.id}`}
-                  >
-                    {preset.shortName}
-                  </button>
-                ))}
-              </div>
-            </div>
             <button
               type="button"
               disabled={model.buildNext === null}
@@ -1004,28 +1098,6 @@ export function BuildHud({
             <button type="button" onClick={() => actions.saveBlueprint()} data-testid="build-save">
               Save as blueprint
             </button>
-            {actions.saveBlueprintSlot !== undefined && actions.loadBlueprintSlot !== undefined ? (
-              <div class="blueprint-slots" role="group" aria-label="Tier blueprint slots">
-                <button
-                  type="button"
-                  class="quiet"
-                  onClick={() => actions.saveBlueprintSlot?.(model.tier)}
-                  data-testid="blueprint-slot-save"
-                  title={`Save current layout into Tier ${roman(model.tier)} slot`}
-                >
-                  Save T{roman(model.tier)} slot
-                </button>
-                <button
-                  type="button"
-                  class="quiet"
-                  onClick={() => actions.loadBlueprintSlot?.(model.tier)}
-                  data-testid="blueprint-slot-load"
-                  title={`Load saved Tier ${roman(model.tier)} slot`}
-                >
-                  Load T{roman(model.tier)} slot
-                </button>
-              </div>
-            ) : null}
             <button
               type="button"
               class="primary"

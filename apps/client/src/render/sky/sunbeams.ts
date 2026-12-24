@@ -13,6 +13,7 @@ import {
   attribute,
   cameraViewMatrix,
   clamp,
+  cos,
   dot,
   float,
   max,
@@ -24,12 +25,15 @@ import {
   sin,
   smoothstep,
   transformNormalByViewMatrix,
+  uniform,
   uv,
+  vec3,
 } from 'three/tsl';
 import {
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
+  Color,
   DoubleSide,
   Mesh,
   MeshBasicNodeMaterial,
@@ -37,6 +41,7 @@ import {
   Vector3,
   type Node,
 } from 'three/webgpu';
+import type { BiomeId } from '../biomes.ts';
 import { LAYER_FINE } from '../layers.ts';
 import type { Atmosphere } from './atmosphere.ts';
 
@@ -65,6 +70,21 @@ const RADIAL_SEGMENTS = 14;
 const _up = new Vector3(0, 1, 0);
 const _sunDir = new Vector3();
 const _quat = new Quaternion();
+const _scratchColor = new Color();
+
+interface BiomeBeamLook {
+  readonly tintHex: number;
+  readonly tintMix: number;
+  readonly gain: number;
+  readonly aurora: number;
+}
+
+const BIOME_BEAMS: Readonly<Record<BiomeId, BiomeBeamLook>> = {
+  highmeadow: { tintHex: 0xffe4a3, tintMix: 0.16, gain: 0.102, aurora: 0 },
+  suncrest: { tintHex: 0xffc057, tintMix: 0.44, gain: 0.138, aurora: 0 },
+  frostspire: { tintHex: 0x3ce8b5, tintMix: 0.68, gain: 0.132, aurora: 1 },
+  stormpeak: { tintHex: 0xff7c38, tintMix: 0.52, gain: 0.116, aurora: 0 },
+};
 
 /**
  * Merges open-ended tapered sun-shaft cones into a single `BufferGeometry`
@@ -137,6 +157,10 @@ export class Sunbeams {
   readonly #atmosphere: Atmosphere;
   readonly #geometry: BufferGeometry;
   readonly #material: MeshBasicNodeMaterial;
+  readonly #biomeTint = uniform(new Vector3(1, 0.89, 0.64));
+  readonly #biomeTintMix = uniform(BIOME_BEAMS.highmeadow.tintMix);
+  readonly #biomeGain = uniform(BIOME_BEAMS.highmeadow.gain);
+  readonly #auroraMode = uniform(0);
   #enabled = true;
 
   constructor(atmosphere: Atmosphere) {
@@ -161,6 +185,16 @@ export class Sunbeams {
   setEnabled(enabled: boolean): void {
     this.#enabled = enabled;
     if (!enabled) this.mesh.visible = false;
+  }
+
+  /** Adapts volumetric shafts for Highmeadow gold, Suncrest amber, Frostspire Aurora, or Stormpeak embers. */
+  setBiome(biomeId: BiomeId): void {
+    const look = BIOME_BEAMS[biomeId];
+    _scratchColor.setHex(look.tintHex);
+    this.#biomeTint.value.set(_scratchColor.r, _scratchColor.g, _scratchColor.b);
+    this.#biomeTintMix.value = look.tintMix;
+    this.#biomeGain.value = look.gain;
+    this.#auroraMode.value = look.aurora;
   }
 
   /** Aligns the sun-shaft cones along `atmosphere.sunDirection` over the active island. */
@@ -211,6 +245,7 @@ export class Sunbeams {
     const edgeFade: FloatNode = pow(max(facing, 1e-5), float(2.2));
 
     // Smooth vertical fade at both top and bottom so no flat cap boundary ever reads.
+    const u: FloatNode = uv().x;
     const v: FloatNode = uv().y;
     const verticalFade: FloatNode = smoothstep(0.0, 0.28, v).mul(
       smoothstep(0.56, 1.0, v).oneMinus(),
@@ -226,14 +261,51 @@ export class Sunbeams {
     const phase: FloatNode = attribute('beamPhase', 'float');
     const shimmer: FloatNode = sin(atmosphere.time.mul(0.42).add(phase)).mul(0.18).add(0.82);
 
-    const tint: Vec3Node = mix(atmosphere.sunColour.rgb, atmosphere.horizon.rgb, 0.2);
-    material.colorNode = tint;
+    // 0-draw-call cathedral crepuscular ray striations & drifting illuminated motes inside each shaft.
+    const rayRibbonA: FloatNode = sin(u.mul(Math.PI * 6).add(phase.mul(2.1)))
+      .mul(0.5)
+      .add(0.5);
+    const rayRibbonB: FloatNode = sin(
+      u
+        .mul(Math.PI * 10)
+        .sub(atmosphere.time.mul(0.24))
+        .add(phase.mul(1.3)),
+    )
+      .mul(0.5)
+      .add(0.5);
+    const striation: FloatNode = mix(
+      float(0.64),
+      float(1.18),
+      rayRibbonA.mul(0.65).add(rayRibbonB.mul(0.35)),
+    );
+
+    const moteWaveA: FloatNode = sin(v.mul(22).sub(atmosphere.time.mul(0.58)).add(phase.mul(3.1)));
+    const moteWaveB: FloatNode = cos(
+      u
+        .mul(Math.PI * 14)
+        .add(v.mul(8.5))
+        .add(atmosphere.time.mul(0.32)),
+    );
+    const moteCore: FloatNode = pow(max(moteWaveA.mul(moteWaveB), 1e-5), float(6.0));
+    const moteSparkle: FloatNode = moteCore
+      .mul(smoothstep(0.08, 0.34, v))
+      .mul(smoothstep(0.62, 0.96, v).oneMinus());
+
+    const baseTint: Vec3Node = mix(atmosphere.sunColour.rgb, atmosphere.horizon.rgb, 0.2);
+    const auroraShift: FloatNode = sin(atmosphere.time.mul(0.55).add(phase.mul(1.7)))
+      .mul(0.5)
+      .add(0.5);
+    const auroraTint: Vec3Node = mix(vec3(0.16, 0.96, 0.72), vec3(0.42, 0.44, 1.05), auroraShift);
+    const biomeColor: Vec3Node = mix(this.#biomeTint, auroraTint, this.#auroraMode);
+    const tint: Vec3Node = mix(baseTint, biomeColor, this.#biomeTintMix);
+    material.colorNode = tint.mul(float(1.0).add(moteSparkle.mul(0.55)));
     material.opacityNode = edgeFade
       .mul(verticalFade)
       .mul(elevationFade)
       .mul(intensityScale)
       .mul(shimmer)
-      .mul(0.085);
+      .mul(striation.add(moteSparkle.mul(0.32)))
+      .mul(this.#biomeGain);
     return material;
   }
 }

@@ -5,18 +5,24 @@
  * publish their own Home Citadel layout, and track their standing on the
  * Global Warden Leaderboard.
  */
+import { GAME_DATA, indexGameData } from '@shattersky/data';
 import { memo } from 'preact/compat';
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import type { AccountModel } from '../account/account.ts';
 import {
   STRONGHOLD_TITLE_MAX,
-  filterStrongholds,
+  queryStrongholds,
+  strongholdDefenseSummary,
   type CommunityModel,
+  type StrongholdSortMode,
 } from '../account/community.ts';
+import { MAX_CAMPAIGN_STARS } from '../game/campaign.ts';
 import { BIOMES, BIOME_LIST, type BiomeId } from '../render/biomes.ts';
 import type { UiActions } from './actions.ts';
-import { roman } from './format.ts';
+import { amount, roman } from './format.ts';
 import { Modal } from './Menus.tsx';
+
+const COMMUNITY_DATA = indexGameData(GAME_DATA);
 
 type CommunityTab = 'strongholds' | 'leaderboard';
 
@@ -35,10 +41,30 @@ export const CommunityModal = memo(function CommunityModal({
 }) {
   const [tab, setTab] = useState<CommunityTab>('strongholds');
   const [biomeFilter, setBiomeFilter] = useState<BiomeId | 'all'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortMode, setSortMode] = useState<StrongholdSortMode>('featured');
   const existingOwn = community.strongholds.find((entry) => entry.own === true);
   const [title, setTitle] = useState(() => existingOwn?.title ?? `${account.name}'s Citadel`);
 
-  const visibleStrongholds = filterStrongholds(community.strongholds, biomeFilter);
+  const visibleStrongholds = useMemo(
+    () =>
+      queryStrongholds(community.strongholds, COMMUNITY_DATA, {
+        biome: biomeFilter,
+        query: searchQuery,
+        sort: sortMode,
+      }),
+    [community.strongholds, biomeFilter, searchQuery, sortMode],
+  );
+  const biomeCounts = useMemo(() => {
+    const counts: Record<BiomeId, number> = {
+      highmeadow: 0,
+      suncrest: 0,
+      frostspire: 0,
+      stormpeak: 0,
+    };
+    for (const s of community.strongholds) counts[s.biome] += 1;
+    return counts;
+  }, [community.strongholds]);
 
   const onPublish = (event: Event): void => {
     event.preventDefault();
@@ -126,46 +152,85 @@ export const CommunityModal = memo(function CommunityModal({
             </div>
           </form>
 
-          <div class="biome-filter-row" role="group" aria-label="Filter strongholds by biome">
-            <button
-              type="button"
-              class={biomeFilter === 'all' ? 'on' : ''}
-              aria-pressed={biomeFilter === 'all'}
-              onClick={() => setBiomeFilter('all')}
-              data-testid="community-filter-all"
-            >
-              All Biomes
-            </button>
-            {BIOME_LIST.map((entry) => (
+          <div class="community-toolbar">
+            <div class="biome-filter-row" role="group" aria-label="Filter strongholds by biome">
               <button
-                key={entry.id}
                 type="button"
-                class={biomeFilter === entry.id ? 'on' : ''}
-                aria-pressed={biomeFilter === entry.id}
-                onClick={() => setBiomeFilter(entry.id)}
-                data-testid={`community-filter-${entry.id}`}
+                class={biomeFilter === 'all' ? 'on' : ''}
+                aria-pressed={biomeFilter === 'all'}
+                onClick={() => setBiomeFilter('all')}
+                data-testid="community-filter-all"
               >
-                {entry.shortName}
+                All Biomes ({community.strongholds.length})
               </button>
-            ))}
+              {BIOME_LIST.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  class={biomeFilter === entry.id ? 'on' : ''}
+                  aria-pressed={biomeFilter === entry.id}
+                  onClick={() => setBiomeFilter(entry.id)}
+                  data-testid={`community-filter-${entry.id}`}
+                >
+                  {entry.shortName} ({biomeCounts[entry.id]})
+                </button>
+              ))}
+            </div>
+            <div class="community-search-bar">
+              <input
+                type="search"
+                value={searchQuery}
+                onInput={(event) => setSearchQuery(event.currentTarget.value)}
+                placeholder="Search citadel or Warden…"
+                aria-label="Search community strongholds"
+                data-testid="community-search"
+              />
+              <select
+                value={sortMode}
+                onChange={(event) => setSortMode(event.currentTarget.value as StrongholdSortMode)}
+                aria-label="Sort community strongholds"
+                data-testid="community-sort"
+              >
+                <option value="featured">Sort: Featured</option>
+                <option value="defense">Sort: Highest Defense</option>
+                <option value="tier">Sort: Highest Tier</option>
+              </select>
+            </div>
           </div>
 
           <div class="scroll community-grid" data-testid="community-strongholds">
             {visibleStrongholds.length === 0 ? (
               <div class="community-empty" data-testid="community-empty">
                 <p class="dim">
-                  No strongholds in{' '}
-                  {biomeFilter === 'all' ? 'this gallery' : BIOMES[biomeFilter].name} yet.
+                  No strongholds match{' '}
+                  {searchQuery.trim() !== ''
+                    ? `"${searchQuery.trim()}"`
+                    : biomeFilter === 'all'
+                      ? 'this gallery'
+                      : BIOMES[biomeFilter].name}
+                  .
                 </p>
-                {biomeFilter !== 'all' ? (
-                  <button type="button" class="quiet" onClick={() => setBiomeFilter('all')}>
-                    Show all biomes
+                {biomeFilter !== 'all' || searchQuery.trim() !== '' ? (
+                  <button
+                    type="button"
+                    class="quiet"
+                    onClick={() => {
+                      setBiomeFilter('all');
+                      setSearchQuery('');
+                    }}
+                  >
+                    Reset filters
                   </button>
                 ) : null}
               </div>
             ) : (
               visibleStrongholds.map((fortress) => {
                 const biomeMeta = BIOMES[fortress.biome];
+                const defense = strongholdDefenseSummary(fortress, COMMUNITY_DATA);
+                const holdPct =
+                  fortress.raids > 0
+                    ? Math.round((fortress.defenses / fortress.raids) * 100)
+                    : null;
                 return (
                   <article
                     key={fortress.id}
@@ -182,6 +247,18 @@ export const CommunityModal = memo(function CommunityModal({
                         </p>
                       </div>
                       <span class="stronghold-biome">{biomeMeta.shortName}</span>
+                    </div>
+                    <div class="stronghold-defense-row">
+                      <span
+                        class="stronghold-defense-pill"
+                        data-testid={`stronghold-defense-${fortress.id}`}
+                        title={`${defense.defenses} Defenses · ${defense.traps} Traps · ${defense.walls} Walls · ${fortress.synergyCount} Synergies`}
+                      >
+                        🛡 {amount(defense.rating)} · {defense.grade}
+                      </span>
+                      {holdPct !== null ? (
+                        <span class="stronghold-hold-rate tabular">{holdPct}% held</span>
+                      ) : null}
                     </div>
                     <div class="stronghold-stats">
                       <span>Tier {roman(fortress.tier)}</span>
@@ -229,7 +306,7 @@ export const CommunityModal = memo(function CommunityModal({
                   Warden
                 </th>
                 <th scope="col">Biome</th>
-                <th scope="col" title="Sky-Conquest Campaign Sigils (max 36)">
+                <th scope="col" title={`Sky-Conquest Campaign Sigils (max ${MAX_CAMPAIGN_STARS})`}>
                   Campaign ★
                 </th>
                 <th scope="col" title="Combined Mastery Rank across all 4 Paragons">
@@ -252,7 +329,9 @@ export const CommunityModal = memo(function CommunityModal({
                     {row.local === true ? ' (You)' : ''}
                   </th>
                   <td>{BIOMES[row.citadelBiome].shortName}</td>
-                  <td>{row.campaignStars}/36</td>
+                  <td>
+                    {row.campaignStars}/{MAX_CAMPAIGN_STARS}
+                  </td>
                   <td>Rank {row.masteryRank}</td>
                   <td>{row.wins}</td>
                   <td class="renown">{row.renown}</td>

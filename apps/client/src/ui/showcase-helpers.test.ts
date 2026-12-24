@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyOrbitDrag,
+  pedestalAuraForRank,
   prestigeBadgeForRank,
   shouldUse3dShowcase,
   showcaseAriaLabel,
@@ -52,6 +53,23 @@ describe('showcase-helpers', () => {
     expect(prestigeBadgeForRank(8)).toEqual({ tier: 1, label: 'Gilded' });
     expect(prestigeBadgeForRank(9)).toEqual({ tier: 1, label: 'Gilded' });
     expect(prestigeBadgeForRank(10)).toEqual({ tier: 2, label: 'Starforged' });
+  });
+
+  it('scales pedestal aura halo brilliance monotonically from Rank 1 to Rank 10', () => {
+    const r1 = pedestalAuraForRank(1);
+    const r5 = pedestalAuraForRank(5);
+    const r8 = pedestalAuraForRank(8);
+    const r10 = pedestalAuraForRank(10);
+    expect(r1.tier).toBe(0);
+    expect(r1.haloVisible).toBe(false);
+    expect(r5.tier).toBe(1);
+    expect(r5.haloVisible).toBe(true);
+    expect(r8.tier).toBe(2);
+    expect(r10.tier).toBe(3);
+    expect(r10.haloSpinSpeed).toBeGreaterThan(r8.haloSpinSpeed);
+    expect(r8.haloSpinSpeed).toBeGreaterThan(r5.haloSpinSpeed);
+    expect(r10.rimIntensity).toBeGreaterThan(r1.rimIntensity);
+    expect(r10.inlayOpacity).toBeGreaterThan(r1.inlayOpacity);
   });
 
   it('formats distinct accessible labels for 3D and portrait fallback modes', () => {

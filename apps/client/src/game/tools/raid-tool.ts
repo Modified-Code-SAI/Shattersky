@@ -20,17 +20,26 @@ import {
   type UnitView,
   type WorldView,
 } from '@shattersky/protocol';
+import { rangeBonusPermilleAt } from '@shattersky/sim';
 import {
   clampToIsland,
   distance,
+  fixedReachOf,
   footprintCentre,
   footprintOf,
   landingLine,
+  reachOf,
   shapeOf,
   structureAt,
   toVec2,
 } from '../ground.ts';
-import { NO_OVERLAY, type OverlayState, type RingMark } from '../overlay.ts';
+import {
+  NO_OVERLAY,
+  type ConeMark,
+  type OverlayState,
+  type ReachMark,
+  type RingMark,
+} from '../overlay.ts';
 import type { GroundPoint } from '../stage.ts';
 import {
   TARGET_REACH,
@@ -122,6 +131,7 @@ export class RaidTool implements Tool {
   #armed: Armed | null = null;
   #aim: Aim | null = null;
   #hover: GroundPoint | null = null;
+  #hoveredStructureId: number | null = null;
 
   constructor(host: ToolHost) {
     this.#host = host;
@@ -130,6 +140,11 @@ export class RaidTool implements Tool {
   /** What is in hand. */
   get armed(): Armed | null {
     return this.#armed;
+  }
+
+  /** Enemy structure currently under the pointer during a raid, or null. */
+  get hoveredStructureId(): number | null {
+    return this.#hoveredStructureId;
   }
 
   /** Raids have no pieces to turn. */
@@ -160,10 +175,33 @@ export class RaidTool implements Tool {
 
   hover(info: PointerInfo): void {
     this.#hover = info.ground;
+    const hit =
+      info.ground === null
+        ? null
+        : structureAt(
+            this.#host.session.sim.world,
+            this.#host.data,
+            this.#host.island.id,
+            info.ground,
+            {
+              viewer: this.#host.session.localPlayer,
+              standingOnly: true,
+              reach: 0.65,
+            },
+          );
+    const nextId = hit?.id ?? null;
+    if (nextId !== this.#hoveredStructureId) {
+      this.#hoveredStructureId = nextId;
+      this.#host.changed();
+    }
   }
 
   leave(): void {
     this.#hover = null;
+    if (this.#hoveredStructureId !== null) {
+      this.#hoveredStructureId = null;
+      this.#host.changed();
+    }
   }
 
   press(info: PointerInfo): void {
@@ -322,7 +360,7 @@ export class RaidTool implements Tool {
 
   overlay(): OverlayState {
     const armed = this.#armed;
-    if (armed === null) return NO_OVERLAY;
+    if (armed === null) return this.#hoverThreatOverlay();
     const aim = this.#aim;
 
     if (armed.kind === 'squad') {
@@ -403,6 +441,60 @@ export class RaidTool implements Tool {
         aim !== null && far && def?.targeting === 'direction'
           ? { fromX: aim.start.x, fromZ: aim.start.z, toX: aim.current.x, toZ: aim.current.z }
           : null,
+    };
+  }
+
+  /** Draws the hovered enemy building's outline and exact firing reach / cone (with High-Ground +15% scaling). */
+  #hoverThreatOverlay(): OverlayState {
+    if (this.#hoveredStructureId === null) return NO_OVERLAY;
+    const world = this.#host.session.sim.world;
+    const island = this.#host.island;
+    const hit = world.structures.find(
+      (entry) =>
+        entry.id === this.#hoveredStructureId &&
+        entry.island === island.id &&
+        entry.state !== 'destroyed' &&
+        !entry.hidden &&
+        entry.hp > 0,
+    );
+    if (hit === undefined) return NO_OVERLAY;
+    const def = this.#host.data.structure(hit.type);
+    if (def === undefined) return NO_OVERLAY;
+    const size = footprintOf(def, hit.facing);
+    const elevScale =
+      rangeBonusPermilleAt(
+        island.topology ?? 'plateau',
+        island.sizeTiles,
+        hit.tile.tx,
+        hit.tile.ty,
+      ) / 1000;
+    const cones: ConeMark[] = [];
+    const reaches: ReachMark[] = [];
+    const wedge = fixedReachOf(def, hit.tile, hit.facing, hit.mode);
+    if (wedge !== null) {
+      const across = hit.facing % 2 === 0 ? size.w : size.h;
+      const baseRange = Math.max(0, wedge.length - across / 2);
+      cones.push({
+        ...wedge,
+        length: across / 2 + baseRange * elevScale,
+        facing: hit.facing,
+        tone: 'bad',
+      });
+    } else {
+      const reach = reachOf(def, hit.tile, hit.facing, hit.mode);
+      if (reach !== null) {
+        reaches.push({
+          ...reach,
+          range: reach.range * elevScale,
+          tone: 'bad',
+        });
+      }
+    }
+    return {
+      ...NO_OVERLAY,
+      highlights: [{ structure: hit.id, tile: hit.tile, size, tone: 'hover' }],
+      cones,
+      reaches,
     };
   }
 

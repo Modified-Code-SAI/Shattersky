@@ -3,12 +3,14 @@ import { PARAGON_IDS } from './paragons.ts';
 import {
   EMPTY_MASTERY,
   MAX_MASTERY_RANK,
+  PARAGON_MASTERY_PERKS,
   PARAGON_SKINS,
   awardMasteryXp,
   equipParagonSkin,
   equippedSkinFor,
   masterySummaryFor,
   normalizeMasteryProgress,
+  paragonMasteryBonuses,
   rankForXp,
   totalMasteryRank,
 } from './mastery.ts';
@@ -57,5 +59,33 @@ describe('Paragon mastery and 3D crest skins', () => {
     expect(clean.skins.orrinVale).toBe('obsidian');
     expect(clean.skins.vessaKirin).toBe('default'); // locked at rank 1
     expect(clean.skins.isoldeWren).toBe('astralSilver');
+  });
+
+  it('unlocks Campaign & Solo Paragon Mastery Passive Perks progressively from Rank 2 to Rank 10', () => {
+    expect(PARAGON_MASTERY_PERKS.map((p) => p.rank)).toEqual([2, 4, 5, 7, 9, 10]);
+
+    const r1 = paragonMasteryBonuses(1);
+    expect(r1.unlockedPerks).toHaveLength(0);
+    expect(r1.bonusStarshards).toBe(0);
+    expect(r1.extraMending).toBe(0);
+    expect(r1.bonusSquads).toBe(0);
+    expect(r1.xpMultiplierDelta).toBe(0);
+    expect(r1.lootMultiplierDelta).toBe(0);
+
+    const r5 = paragonMasteryBonuses(5);
+    expect(r5.unlockedPerks).toHaveLength(3);
+    expect(r5.bonusStarshards).toBe(2);
+    expect(r5.extraMending).toBe(1);
+    expect(r5.xpMultiplierDelta).toBeCloseTo(0.15);
+    expect(r5.bonusSquads).toBe(0);
+
+    const r10 = paragonMasteryBonuses(10);
+    expect(r10.unlockedPerks).toHaveLength(6);
+    expect(r10.bonusStarshards).toBe(2);
+    expect(r10.extraMending).toBe(1);
+    expect(r10.extraStarstrike).toBe(1);
+    expect(r10.bonusSquads).toBe(1);
+    expect(r10.xpMultiplierDelta).toBeCloseTo(0.15);
+    expect(r10.lootMultiplierDelta).toBeCloseTo(0.2);
   });
 });

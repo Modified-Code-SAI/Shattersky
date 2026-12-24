@@ -1400,8 +1400,8 @@ button.quiet:hover:not(:disabled) {
   top: 50%;
   transform: translate(-50%, -50%);
   min-width: 24rem;
-  max-width: min(36rem, calc(100vw - 2rem));
-  padding: 1.45rem 2.2rem 1.55rem;
+  max-width: min(42rem, calc(100vw - 2rem));
+  padding: 1.45rem 1.85rem 1.55rem;
   text-align: center;
   border-top: 2px solid var(--edge-strong);
   animation: result-in 220ms cubic-bezier(0.2, 0.85, 0.3, 1) both;
@@ -1470,14 +1470,18 @@ button.quiet:hover:not(:disabled) {
 
 .raid-breakdown {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-  gap: 0.85rem;
+  grid-template-columns: repeat(auto-fit, minmax(14.5rem, 1fr));
+  gap: 0.9rem;
   margin: 0.9rem 0 1.05rem;
-  padding: 0.75rem 0.9rem;
+  padding: 0.75rem 0.85rem;
   border: 1px solid var(--edge);
   border-radius: 0.55rem;
   background: var(--surface-sunken);
   text-align: left;
+}
+
+.raid-breakdown .breakdown-col {
+  min-width: 0;
 }
 
 .raid-breakdown h3 {
@@ -1500,24 +1504,66 @@ button.quiet:hover:not(:disabled) {
 .raid-breakdown li {
   display: grid;
   gap: 0.18rem;
-  font-size: 0.84rem;
+  min-width: 0;
+  font-size: 0.8rem;
 }
 
 .raid-breakdown .entry-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.6rem;
+  gap: 0.35rem;
+  min-width: 0;
 }
 
 .raid-breakdown .entry-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
   color: var(--ink);
 }
 
+.breakdown-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  white-space: nowrap;
+  padding: 0.04rem 0.32rem;
+  border-radius: 999px;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.3;
+}
+
+.breakdown-badge.mvp {
+  color: #161108;
+  background: linear-gradient(135deg, #f9dc84, #d99f3c);
+  box-shadow: 0 0 10px rgb(244 205 120 / 35%);
+}
+
+.breakdown-badge.anchor {
+  color: #e9f6ff;
+  background: rgb(62 126 184 / 42%);
+  border: 1px solid rgb(132 208 255 / 55%);
+}
+
+.raid-breakdown li.standout-mvp .entry-bar.attacker > span {
+  background: linear-gradient(90deg, #d79c3a, #ffea9e);
+  box-shadow: 0 0 8px rgb(249 220 132 / 42%);
+}
+
 .raid-breakdown .entry-stat {
   font-variant-numeric: tabular-nums;
+  font-size: 0.76rem;
   color: var(--ink-dim);
+  flex: none;
   white-space: nowrap;
 }
 
@@ -1551,6 +1597,89 @@ button.quiet:hover:not(:disabled) {
   max-width: calc(100vw - 2 * var(--gap));
   margin-inline: auto;
   padding: 0.6rem 0.7rem;
+}
+
+.raid-hover-inspect {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.55rem);
+  width: min(21rem, calc(100vw - 2rem));
+  padding: 0.5rem 0.7rem;
+  border-radius: var(--radius-small);
+  border: 1px solid rgb(244 205 120 / 48%);
+  background: linear-gradient(160deg, rgb(16 20 30 / 94%), rgb(10 13 20 / 96%));
+  box-shadow:
+    0 8px 24px rgb(0 0 0 / 55%),
+    inset 0 1px 0 rgb(255 240 200 / 16%);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  z-index: 6;
+}
+
+.raid-hover-head {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.raid-hover-head strong {
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+
+.raid-hover-lvl {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--accent-bright);
+  padding: 0.04rem 0.34rem;
+  border-radius: 999px;
+  border: 1px solid rgb(244 205 120 / 42%);
+  background: rgb(28 24 14 / 75%);
+}
+
+.raid-hover-badge {
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 0.04rem 0.36rem;
+  border-radius: 999px;
+}
+
+.raid-hover-badge.high-ground {
+  color: #ffe8ad;
+  background: rgb(88 60 16 / 78%);
+  border: 1px solid rgb(244 205 120 / 72%);
+}
+
+.raid-hover-badge.core {
+  color: #b7f5ff;
+  background: rgb(16 62 78 / 78%);
+  border: 1px solid rgb(110 226 255 / 68%);
+}
+
+.raid-hover-badge.focused,
+.raid-hover-badge.engaged {
+  color: #ffd3b0;
+  background: rgb(88 34 14 / 82%);
+  border: 1px solid rgb(255 152 78 / 72%);
+}
+
+.raid-hover-hp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink-dim);
+}
+
+.raid-hover-weapon {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--ink-dim);
+  line-height: 1.3;
 }
 
 /* The hint floats over the deck, so a longer line never makes the deck jump. */
@@ -2480,6 +2609,17 @@ button.quiet:hover:not(:disabled) {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgb(214 166 86 / 38%) transparent;
+}
+
+.plan .citadel-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  padding: 0.25rem 0 0.45rem;
+}
+
+.plan .citadel-tools .citadel-defense-badge {
+  margin-bottom: 0;
 }
 
 .plan .works {
@@ -3490,8 +3630,9 @@ button.quiet:hover:not(:disabled) {
   line-height: 1;
 }
 
-.modal:has(.modal-close) > h2 {
-  padding-right: 2.2rem;
+.modal:has(.modal-close) > h2,
+.modal:has(.modal-close) > .modal-kicker {
+  padding-right: 2.35rem;
 }
 
 .raid-mission {
@@ -4347,6 +4488,10 @@ dl.keys dd {
   top: 12.8rem;
 }
 
+#hud[data-screen='raid']:has(.raid-objectives) .war-banner {
+  top: 22.8rem;
+}
+
 .war-banner.tone-crimson,
 .war-banner.tone-starfall {
   border-color: rgb(255 110 92 / 78%);
@@ -4624,16 +4769,17 @@ dl.keys dd {
 .codex-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: 0.34rem;
   margin-bottom: 0.75rem;
   padding-bottom: 0.65rem;
   border-bottom: 1px solid var(--edge);
 }
 
 .codex-tabs button {
-  padding: 0.38rem 0.85rem;
-  font-size: 0.86rem;
+  padding: 0.34rem 0.64rem;
+  font-size: 0.82rem;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .codex-tabs button.on,
@@ -4831,6 +4977,59 @@ dl.keys dd {
   vertical-align: middle;
 }
 
+.codex-forge-pill {
+  display: inline-block;
+  margin-left: 0.28rem;
+  padding: 0.06rem 0.38rem;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  background: rgb(255 255 255 / 6%);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--ink-dim);
+  vertical-align: middle;
+}
+
+.codex-forge-pill.forged {
+  color: #f8e2a6;
+  background: rgb(244 205 120 / 18%);
+  border-color: rgb(244 205 120 / 50%);
+}
+
+.codex-forge-pill.maxed {
+  color: #161108;
+  background: linear-gradient(135deg, #f9dc84, #d99f3c);
+  border-color: transparent;
+}
+
+.boss-status-pill {
+  display: inline-block;
+  margin-left: 0.28rem;
+  padding: 0.06rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--boss-accent, #e8b44c) 18%, rgb(16 20 30 / 85%));
+  border: 1px solid color-mix(in srgb, var(--boss-accent, #e8b44c) 48%, transparent);
+  color: var(--ink);
+  vertical-align: middle;
+}
+
+.boss-status-pill.vanquished {
+  color: #161108;
+  background: linear-gradient(135deg, #f9dc84, #d99f3c);
+  border-color: transparent;
+}
+
+.boss-codex-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.28rem;
+}
+
 .codex-pick {
   flex: none;
   align-self: flex-start;
@@ -4940,7 +5139,29 @@ dl.keys dd {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.3rem;
-  margin: 0.35rem 0 0.45rem;
+  margin: 0.35rem 0 0.32rem;
+}
+
+.citadel-mood-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.24rem;
+  margin: 0 0 0.45rem;
+}
+
+.mood-btn {
+  padding: 0.24rem 0.2rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-align: center;
+  border-radius: 0.3rem;
+  color: var(--ink-dim);
+}
+
+.mood-btn.selected {
+  color: #f8e2a6;
+  border-color: rgb(244 205 120 / 62%);
+  background: linear-gradient(180deg, rgb(244 205 120 / 22%), rgb(195 144 52 / 14%));
 }
 
 .biome-btn {
@@ -4985,7 +5206,7 @@ dl.keys dd {
 
 .campaign-summary {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto auto auto minmax(0, 1fr);
   gap: 0.8rem 1.2rem;
   align-items: center;
   padding: 0.6rem 0.85rem;
@@ -4993,6 +5214,53 @@ dl.keys dd {
   border: 1px solid var(--edge);
   border-radius: var(--radius-small);
   background: var(--surface-sunken);
+}
+
+.campaign-grand-saga {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: nowrap;
+  padding: 0.55rem 0.85rem;
+  margin-bottom: 0.6rem;
+  border-radius: var(--radius-small);
+  border: 1px solid rgb(244 205 120 / 62%);
+  background: linear-gradient(
+    115deg,
+    rgb(72 52 20 / 56%),
+    rgb(44 30 72 / 48%) 55%,
+    rgb(22 28 42 / 86%)
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 240 198 / 22%),
+    0 4px 18px rgb(0 0 0 / 32%);
+}
+
+.grand-saga-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.grand-saga-copy strong {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  color: #ffe8ad;
+  letter-spacing: 0.02em;
+}
+
+.grand-saga-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .campaign-grand-saga {
+    flex-wrap: wrap;
+  }
 }
 
 .campaign-stat {
@@ -5006,6 +5274,36 @@ dl.keys dd {
   font-size: 1.05rem;
   color: var(--accent-bright);
   font-variant-numeric: tabular-nums;
+}
+
+.campaign-mastery-sub {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #b5ceff;
+  letter-spacing: 0.03em;
+}
+
+.biome-chest-badge {
+  position: absolute;
+  top: -0.36rem;
+  right: -0.24rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.28rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1;
+  background: linear-gradient(135deg, #f9dc84, #d99f3c);
+  color: #161108;
+  border: 1px solid #fff3c9;
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 55%),
+    0 0 8px rgb(249 220 132 / 48%);
+  pointer-events: none;
 }
 
 .campaign-biome-note span:last-child {
@@ -5737,6 +6035,40 @@ button:focus-visible,
   border-color: var(--paragon-accent, var(--accent-bright));
 }
 
+.paragon-showcase.prestige-aura-1 {
+  border-color: rgb(125 211 252 / 58%);
+  box-shadow: inset 0 0 16px rgb(125 211 252 / 14%);
+}
+
+.paragon-showcase.prestige-aura-2 {
+  border-color: rgb(244 205 120 / 74%);
+  box-shadow:
+    inset 0 0 22px rgb(244 205 120 / 18%),
+    0 0 12px rgb(244 205 120 / 16%);
+}
+
+.paragon-showcase.prestige-aura-3 {
+  border-color: #ffe8ad;
+  box-shadow:
+    inset 0 0 26px rgb(232 180 255 / 24%),
+    0 0 16px rgb(244 205 120 / 26%);
+}
+
+.paragon-showcase.prestige-aura-2 .showcase-pedestal-ring {
+  border-style: solid;
+  border-color: rgb(244 205 120 / 78%);
+  box-shadow: 0 0 14px rgb(244 205 120 / 34%);
+}
+
+.paragon-showcase.prestige-aura-3 .showcase-pedestal-ring {
+  border-style: solid;
+  border-width: 2px;
+  border-color: #e8b4ff;
+  box-shadow:
+    0 0 18px rgb(232 180 255 / 52%),
+    inset 0 0 12px rgb(244 205 120 / 36%);
+}
+
 .showcase-bar {
   position: relative;
   z-index: 3;
@@ -6059,6 +6391,10 @@ button:focus-visible,
 #hud[data-screen='raid'] .ceremony-banner,
 #hud[data-screen='aid'] .ceremony-banner {
   top: 16.2rem;
+}
+
+#hud[data-screen='raid']:has(.raid-objectives) .ceremony-banner {
+  top: 23.5rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -6475,18 +6811,17 @@ button:focus-visible,
 }
 
 .campaign-node-label {
-  max-width: 6.4rem;
-  padding: 0.06rem 0.34rem;
-  border-radius: 0.24rem;
-  background: rgb(9 13 21 / 88%);
-  border: 1px solid rgb(255 255 255 / 12%);
-  font-size: 0.64rem;
+  max-width: 10.2rem;
+  padding: 0.1rem 0.42rem;
+  border-radius: 0.28rem;
+  background: rgb(9 13 21 / 92%);
+  border: 1px solid rgb(255 255 255 / 16%);
+  font-size: 0.7rem;
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.16;
   text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .campaign-node.status-locked .campaign-node-label {
@@ -6854,6 +7189,25 @@ button:focus-visible,
   pointer-events: none;
 }
 
+/* 6-stop feathered directional atmospheric scrim behind the left menu rail (zero Mach seam) */
+.menu-shell::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      90deg,
+      rgb(10 15 22 / 80%) 0%,
+      rgb(10 15 22 / 64%) 18%,
+      rgb(10 15 22 / 38%) 34%,
+      rgb(10 15 22 / 14%) 48%,
+      rgb(10 15 22 / 3%) 58%,
+      rgb(10 15 22 / 0%) 66%
+    ),
+    radial-gradient(ellipse 78% 72% at 68% 48%, rgb(10 15 22 / 0%) 48%, rgb(10 15 22 / 30%) 100%);
+}
+
 .menu-shell > * {
   pointer-events: auto;
 }
@@ -7045,12 +7399,13 @@ button:focus-visible,
 .blade-util-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  gap: 0.18rem;
 }
 
 .blade-util-row button {
-  padding: 0.22rem 0.46rem;
-  font-size: 0.74rem;
+  padding: 0.2rem 0.34rem;
+  font-size: 0.72rem;
+  white-space: nowrap;
 }
 
 /* Slide-in Match Staging Drawer right beside the Left Blade */
@@ -7194,21 +7549,36 @@ button:focus-visible,
 
 .staging-drawer .rivals > div {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 0.2rem;
+  gap: 0.16rem;
 }
 
 .staging-drawer .rivals > div > span {
   margin-right: auto;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   white-space: nowrap;
 }
 
 .staging-drawer .rivals button {
-  padding: 0.14rem 0.38rem;
-  font-size: 0.76rem;
+  padding: 0.14rem 0.34rem;
+  font-size: 0.73rem;
   white-space: nowrap;
+}
+
+.staging-drawer .time-limit .custom-mins {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.16rem;
+  white-space: nowrap;
+}
+
+.staging-drawer .time-limit .custom-mins input {
+  width: 2.35rem;
+  padding: 0.1rem 0.22rem;
+  font-size: 0.73rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .staging-drawer .rivals button.on {
@@ -7409,7 +7779,7 @@ button:focus-visible,
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 12rem;
+  max-width: 17.5rem;
 }
 
 .warden-pill-toggle {
@@ -7822,19 +8192,43 @@ button:focus-visible,
 }
 
 .boss-bar ~ .raid {
-  top: calc(var(--under-bar) + 4.95rem);
+  top: calc(var(--under-bar) + 6.15rem);
+}
+
+.boss-bar ~ .ceremony-banner,
+#hud[data-screen='raid'] .boss-bar ~ .ceremony-banner,
+#hud[data-screen='aid'] .boss-bar ~ .ceremony-banner,
+.boss-bar ~ .war-banner,
+#hud[data-screen='raid'] .boss-bar ~ .war-banner,
+#hud[data-screen='aid'] .boss-bar ~ .war-banner {
+  top: 52%;
+  transform: translate(-50%, -50%);
 }
 
 .spectator-banner ~ .boss-bar ~ .raid {
-  top: calc(var(--under-bar) + 7.4rem);
+  top: calc(var(--under-bar) + 8.55rem);
 }
 
 .boss-bar-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 0.55rem;
   margin-bottom: 0.3rem;
+}
+
+.boss-bar-crest {
+  flex: none;
+  display: inline-flex;
+}
+
+.boss-bar-crest .portrait {
+  width: 1.95rem;
+  height: 1.95rem;
+  border-radius: 0.34rem;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--boss-accent, var(--accent)) 72%, #fff3d1);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--boss-accent, var(--accent)) 45%, transparent);
 }
 
 .boss-phase-badge {
@@ -8169,6 +8563,12 @@ button:focus-visible,
   gap: 0.35rem;
 }
 
+.relic-draft-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .relic-rarity-badge {
   padding: 0.08rem 0.44rem;
   border-radius: 999px;
@@ -8368,7 +8768,3225 @@ button:focus-visible,
 :root[data-high-contrast='true'] .warden-crest-pill,
 :root[data-high-contrast='true'] .boss-bar,
 :root[data-high-contrast='true'] .expedition-hud,
-:root[data-high-contrast='true'] .relic-card {
+:root[data-high-contrast='true'] .relic-card,
+:root[data-high-contrast='true'] .story-box,
+:root[data-high-contrast='true'] .chest-pedestal,
+:root[data-high-contrast='true'] .forge-card {
   border-color: var(--edge-strong);
   background: var(--surface);
+}
+
+/* ============================================================================
+ * AAA Expansion: Story Dialogue, 4-Act Campaign Upgrades, War-Forge,
+ * Warden Talents, Sky-Relics, Astrolabe Vault, Tribute & Combo Chain
+ * ============================================================================ */
+
+.blade-twin-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.34rem;
+}
+
+.blade-item.blade-compact {
+  padding: 0.42rem 0.5rem;
+}
+
+.blade-item.blade-compact .blade-title {
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.blade-item.blade-compact small {
+  font-size: 0.67rem;
+  white-space: nowrap;
+}
+
+.campaign-biomes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.36rem;
+}
+
+.campaign-biomes .biome-tab {
+  position: relative;
+  overflow: visible;
+  justify-content: center;
+  padding-inline: 0.42rem;
+  font-size: 0.77rem;
+  white-space: nowrap;
+}
+
+.blade-badge.reward-ping {
+  background: linear-gradient(135deg, #ffd875, #e69d35);
+  color: #15120a;
+  border-color: #fff2c2;
+  font-weight: 800;
+  box-shadow: 0 0 10px rgb(244 198 84 / 45%);
+}
+
+/* --- Theatrical Portrait-Backed Story Cutscene Overlay --- */
+.story-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 1.2rem 1.4rem 1.6rem;
+  background: linear-gradient(
+    180deg,
+    rgb(6 10 18 / 22%) 0%,
+    rgb(6 10 18 / 60%) 58%,
+    rgb(6 10 18 / 88%) 100%
+  );
+  backdrop-filter: blur(2.5px);
+  pointer-events: auto;
+}
+
+.story-box {
+  position: relative;
+  width: min(56rem, 100%);
+  display: grid;
+  grid-template-columns: 7.4rem minmax(0, 1fr);
+  gap: 1.05rem;
+  padding: 1rem 1.2rem;
+  border: 1px solid color-mix(in srgb, var(--speaker-accent, var(--accent)) 65%, var(--edge-strong));
+  border-top: 2px solid var(--speaker-accent, var(--accent-bright));
+  background: linear-gradient(180deg, rgb(18 24 37 / 96%), rgb(10 14 23 / 98%));
+  box-shadow: 0 22px 60px rgb(0 0 0 / 68%);
+}
+
+.story-portrait-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.story-portrait-ring {
+  width: 6.4rem;
+  height: 6.4rem;
+  border-radius: 50%;
+  padding: 3px;
+  background: linear-gradient(145deg, var(--speaker-accent, #f4cd78), rgb(255 255 255 / 15%));
+  box-shadow: 0 0 22px color-mix(in srgb, var(--speaker-accent, #f4cd78) 42%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.story-portrait-ring .portrait {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  display: block;
+}
+
+.story-portrait-ring .portrait img,
+.story-portrait-ring .portrait .hero-crest {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.story-portrait-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #0d1320;
+}
+
+.story-narrator-glyph {
+  font-size: 2.4rem;
+  color: var(--accent-bright);
+  text-shadow: 0 0 18px rgb(244 205 120 / 65%);
+}
+
+.story-mood-chip {
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: rgb(255 255 255 / 7%);
+  border: 1px solid color-mix(in srgb, var(--speaker-accent, #f4cd78) 50%, transparent);
+  color: var(--speaker-accent, var(--accent-bright));
+}
+
+.story-content-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.52rem;
+  min-width: 0;
+}
+
+.story-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.7rem;
+}
+
+.story-kicker {
+  display: block;
+  margin-bottom: 0.14rem;
+}
+
+.story-speaker-name {
+  margin: 0;
+  font-size: 1.12rem;
+  color: var(--speaker-accent, var(--accent-bright));
+}
+
+.story-speaker-title {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--ink-dim);
+}
+
+.story-text {
+  margin: 0;
+  min-height: 3.6rem;
+  font-size: 0.98rem;
+  line-height: 1.5;
+  color: #f4f6fa;
+}
+
+.story-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.8rem;
+  padding-top: 0.2rem;
+}
+
+.story-dots {
+  display: flex;
+  gap: 0.36rem;
+  align-items: center;
+}
+
+.story-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 20%);
+  transition:
+    width 160ms ease,
+    background 160ms ease;
+}
+
+.story-dot.done {
+  background: color-mix(in srgb, var(--speaker-accent, #f4cd78) 65%, transparent);
+}
+
+.story-dot.active {
+  width: 1.35rem;
+  background: var(--speaker-accent, #f4cd78);
+}
+
+/* --- Campaign Act Banner, Milestones, Difficulty & Bonus Objectives --- */
+.campaign-act-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  padding: 0.68rem 0.88rem;
+  border-radius: var(--radius-small);
+  border: 1px solid color-mix(in srgb, var(--biome-accent, var(--accent)) 48%, var(--edge));
+  border-left: 3px solid var(--biome-accent, var(--accent-bright));
+  background: linear-gradient(125deg, rgb(22 30 44 / 92%), rgb(13 18 28 / 94%));
+}
+
+.act-banner-copy {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.act-banner-copy h3 {
+  margin: 0.1rem 0 0.22rem;
+  font-size: 1.02rem;
+  color: var(--accent-bright);
+}
+
+.act-banner-copy p {
+  margin: 0;
+}
+
+.act-story-clips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+  align-items: center;
+}
+
+.story-clip-btn {
+  padding: 0.28rem 0.58rem;
+  font-size: 0.74rem;
+  border-color: rgb(244 205 120 / 35%);
+  color: var(--accent-bright);
+}
+
+.campaign-milestones {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-small);
+  background: rgb(11 16 26 / 82%);
+  border: 1px solid var(--edge);
+}
+
+.milestones-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.milestone-chest-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.42rem;
+}
+
+.milestone-chest {
+  display: flex;
+  align-items: center;
+  gap: 0.52rem;
+  padding: 0.42rem 0.58rem;
+  text-align: left;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--edge);
+  background: rgb(255 255 255 / 4%);
+}
+
+.milestone-chest.ready {
+  border-color: #f4cd78;
+  background: linear-gradient(135deg, rgb(244 205 120 / 22%), rgb(214 146 42 / 14%));
+  box-shadow: 0 0 14px rgb(244 205 120 / 25%);
+}
+
+.milestone-chest.claimed {
+  opacity: 0.65;
+}
+
+.milestone-stars {
+  flex: none;
+  padding: 0.16rem 0.4rem;
+  border-radius: 0.3rem;
+  background: rgb(244 205 120 / 16%);
+  color: #f4cd78;
+  font-weight: 800;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.milestone-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+}
+
+.milestone-label strong {
+  font-size: 0.78rem;
+}
+
+.milestone-label small {
+  font-size: 0.68rem;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.milestone-state {
+  flex: none;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent-bright);
+  white-space: nowrap;
+}
+
+.difficulty-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.38rem;
+}
+
+.difficulty-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.08rem;
+  padding: 0.38rem 0.58rem;
+  text-align: left;
+}
+
+.diff-btn-top {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.diff-stars {
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: #f4cd78;
+}
+
+.diff-stars.tier-heroic {
+  color: #82bcff;
+}
+
+.diff-stars.tier-mythic {
+  color: #d6a4ff;
+}
+
+.difficulty-btn strong {
+  font-size: 0.82rem;
+}
+
+.difficulty-btn small {
+  font-size: 0.7rem;
+  color: var(--ink-dim);
+}
+
+.difficulty-btn.on {
+  border-color: var(--accent-bright);
+  background: linear-gradient(135deg, rgb(244 205 120 / 22%), rgb(200 148 56 / 12%));
+}
+
+.difficulty-btn.tier-mythic.on {
+  border-color: #f59e0b;
+  background: linear-gradient(135deg, rgb(245 158 11 / 28%), rgb(185 28 28 / 18%));
+}
+
+.story-log-line {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #dfe9f7;
+  line-height: 1.42;
+}
+
+.briefing-objectives {
+  padding: 0.48rem 0.62rem;
+  border-radius: var(--radius-small);
+  background: rgb(8 12 20 / 68%);
+  border: 1px solid rgb(255 255 255 / 9%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+}
+
+.objectives-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.first-clear-pill {
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #ffe7a8;
+  background: rgb(244 198 84 / 16%);
+  border: 1px solid rgb(244 198 84 / 42%);
+}
+
+.objectives-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.obj-item {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  font-size: 0.8rem;
+}
+
+.obj-item.done {
+  color: #8ce5a8;
+}
+
+.obj-check {
+  width: 1rem;
+  text-align: center;
+  font-weight: 800;
+}
+
+.obj-label {
+  flex: 1 1 auto;
+}
+
+.obj-reward {
+  color: var(--accent-bright);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* --- Shared Currency Strip & Tab Badges (War-Forge & Vault) --- */
+.chronicle-currency-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin-bottom: 0.55rem;
+}
+
+.currency-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.48rem;
+  padding: 0.42rem 0.62rem;
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+  border: 1px solid var(--edge);
+}
+
+.currency-chip.gold {
+  border-color: rgb(244 205 120 / 42%);
+}
+
+.currency-chip.aether {
+  border-color: rgb(95 214 232 / 42%);
+}
+
+.currency-chip.mythic {
+  border-color: rgb(196 139 255 / 42%);
+}
+
+.currency-icon {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+.currency-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.currency-meta small {
+  font-size: 0.68rem;
+  color: var(--ink-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.currency-meta strong {
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.warden-xp-track {
+  width: 100%;
+  height: 0.42rem;
+  margin-top: 0.12rem;
+}
+
+.tab-pill-badge {
+  display: inline-block;
+  margin-left: 0.38rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  background: linear-gradient(135deg, #ffd875, #e69d35);
+  color: #161209;
+  font-variant-numeric: tabular-nums;
+}
+
+.section-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-bottom: 0.55rem;
+}
+
+.section-row-head h3 {
+  margin: 0;
+  font-size: 0.98rem;
+  color: var(--accent-bright);
+}
+
+.section-row-head p {
+  margin: 0.14rem 0 0;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- War-Forge Arsenal, Talent Tree & Relic Loadout --- */
+.trophy-progress-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+  padding: 0.6rem 0.78rem;
+  border-radius: var(--radius-small);
+  background: linear-gradient(180deg, rgb(28 32 46 / 84%), rgb(15 19 29 / 90%));
+  border: 1px solid rgb(244 205 120 / 34%);
+}
+
+.trophy-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.trophy-pct-pill {
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-weight: 700;
+  color: #f8e2a6;
+  background: rgb(244 205 120 / 16%);
+  border: 1px solid rgb(244 205 120 / 38%);
+}
+
+.trophy-mastery-bar {
+  height: 0.34rem;
+}
+
+.arsenal-filter-row,
+.trophy-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.34rem;
+}
+
+.forge-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.forge-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  padding: 0.68rem 0.78rem;
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+  border: 1px solid var(--edge);
+}
+
+.forge-card.maxed {
+  border-color: rgb(244 205 120 / 55%);
+  background: linear-gradient(180deg, rgb(34 29 22 / 90%), rgb(16 19 28 / 94%));
+}
+
+.forge-card.affordable {
+  border-color: rgb(140 229 168 / 48%);
+  box-shadow: inset 0 1px 0 rgb(140 229 168 / 16%);
+}
+
+.forge-delta-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.forge-delta-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.forge-delta-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.06rem 0.38rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #b4f5c7;
+  background: rgb(20 66 42 / 78%);
+  border: 1px solid rgb(108 228 156 / 46%);
+}
+
+.forge-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.forge-card-head .portrait {
+  width: 2.9rem;
+  height: 2.9rem;
+  border-radius: 0.42rem;
+  overflow: hidden;
+  flex: none;
+}
+
+.forge-inv-glyph {
+  width: 2.9rem;
+  height: 2.9rem;
+  border-radius: 0.42rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+  color: #7ee3ff;
+  background: rgb(89 199 255 / 12%);
+  border: 1px solid rgb(89 199 255 / 38%);
+  flex: none;
+}
+
+.forge-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.forge-card-title h3 {
+  margin: 0;
+  font-size: 0.94rem;
+}
+
+.forge-card-title p {
+  margin: 0.08rem 0;
+}
+
+.forge-stars {
+  display: inline-flex;
+  gap: 0.14rem;
+  font-size: 0.82rem;
+}
+
+.forge-stars .star {
+  color: rgb(255 255 255 / 20%);
+}
+
+.forge-stars .star.lit {
+  color: #f4cd78;
+}
+
+.forge-stat-line,
+.forge-next-line,
+.forge-max-line {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.forge-next-line {
+  color: #8ce5a8;
+}
+
+.forge-max-line {
+  color: var(--accent-bright);
+  font-weight: 700;
+}
+
+.forge-card-foot {
+  margin-top: auto;
+  padding-top: 0.25rem;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.forge-max-badge {
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #f4cd78;
+  background: rgb(244 205 120 / 16%);
+  border: 1px solid rgb(244 205 120 / 45%);
+}
+
+.talent-branches {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.talent-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.68rem;
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+  border: 1px solid color-mix(in srgb, var(--branch-accent, var(--accent)) 38%, var(--edge));
+  border-top: 3px solid var(--branch-accent, var(--accent));
+}
+
+.talent-col-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.talent-col-head h4 {
+  margin: 0;
+  font-size: 0.96rem;
+  color: var(--branch-accent, var(--accent-bright));
+}
+
+.talent-branch-pts {
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-dim);
+  background: rgb(255 255 255 / 6%);
+  border: 1px solid rgb(255 255 255 / 12%);
+}
+
+.talent-branch-pts.active {
+  color: var(--branch-accent, var(--accent-bright));
+  background: color-mix(in srgb, var(--branch-accent, #e8b44c) 16%, rgb(16 20 30 / 85%));
+  border-color: color-mix(in srgb, var(--branch-accent, #e8b44c) 45%, transparent);
+}
+
+.talent-nodes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.44rem;
+}
+
+.talent-node {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.16rem;
+  padding: 0.52rem 0.62rem;
+  text-align: left;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--edge);
+  background: rgb(16 22 34 / 86%);
+}
+
+.talent-node.available {
+  border-color: var(--branch-accent, #f4cd78);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--branch-accent, #f4cd78) 38%, transparent);
+}
+
+.talent-node.invested {
+  background: color-mix(in srgb, var(--branch-accent, #f4cd78) 14%, rgb(16 22 34 / 94%));
+  border-color: color-mix(in srgb, var(--branch-accent, #f4cd78) 65%, var(--edge));
+}
+
+.talent-node.maxed {
+  border-color: #ffe394;
+}
+
+.talent-node.locked {
+  opacity: 0.52;
+}
+
+.talent-node-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.68rem;
+}
+
+.talent-tier-tag {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-dim);
+}
+
+.talent-pips {
+  font-weight: 800;
+  color: var(--branch-accent, var(--accent-bright));
+  font-variant-numeric: tabular-nums;
+}
+
+.talent-node-name {
+  font-size: 0.86rem;
+  color: #f3f6fb;
+}
+
+.talent-node-effect {
+  color: #bfd0e6;
+  line-height: 1.32;
+}
+
+.talent-prereq-hint {
+  margin-top: 0.14rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: rgb(228 190 128 / 78%);
+}
+
+.citadel-monument-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-top: 0.16rem;
+  padding-top: 0.24rem;
+  border-top: 1px solid rgb(244 205 120 / 16%);
+  color: #e9d29a;
+}
+
+.citadel-grade-track {
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+  margin: 0.12rem 0 0.18rem;
+}
+
+.citadel-synergy-tip {
+  color: #9ce6c2;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  margin-top: 0.12rem;
+}
+
+.relic-loadout-bar {
+  padding: 0.65rem 0.78rem;
+  border-radius: var(--radius-small);
+  background: rgb(11 16 26 / 84%);
+  border: 1px solid rgb(244 205 120 / 35%);
+  margin-bottom: 0.65rem;
+}
+
+.relic-slots-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.48rem;
+}
+
+.relic-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.52rem 0.62rem;
+  border-radius: var(--radius-small);
+  border: 1px dashed var(--edge-strong);
+  background: rgb(255 255 255 / 3%);
+  min-height: 5.1rem;
+  justify-content: center;
+}
+
+.relic-slot.filled {
+  border-style: solid;
+  justify-content: flex-start;
+}
+
+.relic-slot.rarity-common {
+  border-color: rgb(179 194 216 / 45%);
+}
+
+.relic-slot.rarity-rare {
+  border-color: rgb(89 199 255 / 62%);
+}
+
+.relic-slot.rarity-legendary {
+  border-color: rgb(244 205 120 / 82%);
+  background: linear-gradient(155deg, rgb(244 205 120 / 16%), rgb(20 22 32 / 92%));
+}
+
+.relic-unequip-btn {
+  align-self: flex-start;
+  margin-top: auto;
+  padding: 0.16rem 0.45rem;
+  font-size: 0.72rem;
+}
+
+.relic-filter-row {
+  margin: 0.45rem 0 0.5rem;
+}
+
+.relic-card.craftable {
+  border-color: rgb(120 220 255 / 54%);
+  box-shadow: inset 0 0 0 1px rgb(120 220 255 / 18%);
+}
+
+.relic-craft-ready-pill {
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #bceeff;
+  background: rgb(88 188 240 / 20%);
+  border: 1px solid rgb(120 220 255 / 45%);
+}
+
+.relic-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.52rem;
+}
+
+.relic-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  padding: 0.62rem 0.72rem;
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+  border: 1px solid var(--edge);
+}
+
+.relic-card.rarity-rare {
+  border-color: rgb(89 199 255 / 44%);
+}
+
+.relic-card.rarity-legendary {
+  border-color: rgb(244 205 120 / 65%);
+}
+
+.relic-card.equipped {
+  box-shadow:
+    0 0 0 1px var(--accent-bright),
+    0 0 16px rgb(244 205 120 / 22%);
+}
+
+.relic-card.unowned {
+  opacity: 0.84;
+}
+
+.relic-slot-head {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+}
+
+.relic-card-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.52rem;
+}
+
+.relic-card-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.relic-faction-crest {
+  flex: none;
+  display: inline-flex;
+}
+
+.relic-faction-crest .portrait {
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 0.36rem;
+  overflow: hidden;
+  border: 1px solid rgb(255 244 214 / 24%);
+}
+
+.relic-slot-head .relic-faction-crest .portrait {
+  width: 1.65rem;
+  height: 1.65rem;
+}
+
+.relic-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.relic-card h4 {
+  margin: 0.08rem 0 0;
+  font-size: 0.9rem;
+}
+
+.relic-tagline {
+  margin: 0;
+  color: var(--accent-bright);
+  font-weight: 600;
+}
+
+.relic-card-foot {
+  margin-top: auto;
+  padding-top: 0.3rem;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.rarity-tag {
+  display: inline-block;
+  padding: 0.06rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.rarity-tag.rarity-common {
+  background: rgb(180 196 218 / 16%);
+  color: #cbd8ea;
+}
+
+.rarity-tag.rarity-rare {
+  background: rgb(89 199 255 / 18%);
+  color: #7ee3ff;
+}
+
+.rarity-tag.rarity-legendary {
+  background: linear-gradient(135deg, rgb(255 216 117 / 32%), rgb(230 157 53 / 24%));
+  color: #ffe7a3;
+  border: 1px solid rgb(244 205 120 / 55%);
+}
+
+.relic-star-pill {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #f4cd78;
+}
+
+/* --- Astrolabe Vault, Chest Reveal, Tribute & Trophy Hall --- */
+.pity-banner {
+  padding: 0.56rem 0.78rem;
+  border-radius: var(--radius-small);
+  background: rgb(11 16 26 / 84%);
+  border: 1px solid rgb(244 205 120 / 35%);
+  margin-bottom: 0.65rem;
+}
+
+.pity-banner-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.34rem;
+}
+
+.pity-bar {
+  height: 0.46rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 10%);
+  overflow: hidden;
+}
+
+.pity-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #59c7ff, #f4cd78 65%, #ff8a3d);
+  transition: width 260ms ease;
+}
+
+.vault-reveal-stage {
+  padding: 0.85rem 0.95rem;
+  margin-bottom: 0.78rem;
+  border-radius: var(--radius-small);
+  border: 1px solid rgb(244 205 120 / 58%);
+  background: radial-gradient(circle at 50% 0%, rgb(244 205 120 / 22%), rgb(13 18 30 / 96%) 70%);
+}
+
+.vault-reveal-stage.legendary-hit {
+  border-color: #ffe394;
+  box-shadow: 0 0 28px rgb(244 205 120 / 35%);
+}
+
+.vault-reveal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.62rem;
+}
+
+.vault-reveal-head h3 {
+  margin: 0.1rem 0 0;
+  color: var(--accent-bright);
+}
+
+.vault-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.52rem;
+}
+
+@keyframes vaultCardReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.vault-reward-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  padding: 0.68rem 0.72rem;
+  border-radius: var(--radius-small);
+  background: rgb(16 22 36 / 95%);
+  border: 1px solid var(--edge);
+  animation: vaultCardReveal 280ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  animation-delay: var(--reveal-delay, 0ms);
+}
+
+.vault-reward-card.rarity-rare {
+  border-color: #59c7ff;
+  box-shadow: 0 0 14px rgb(89 199 255 / 22%);
+}
+
+.vault-reward-card.rarity-legendary {
+  border-color: #ffd875;
+  background: linear-gradient(160deg, rgb(66 48 18 / 92%), rgb(20 22 34 / 96%));
+  box-shadow: 0 0 20px rgb(244 205 120 / 38%);
+}
+
+.vault-card-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.vault-card-crest {
+  flex: none;
+  display: inline-flex;
+}
+
+.vault-card-crest .portrait {
+  width: 2.05rem;
+  height: 2.05rem;
+  border-radius: 0.36rem;
+  overflow: hidden;
+  border: 1px solid rgb(255 244 214 / 38%);
+}
+
+.vault-card-medallion {
+  width: 2.05rem;
+  height: 2.05rem;
+  border-radius: 0.36rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  flex: none;
+  background: rgb(255 216 117 / 14%);
+  border: 1px solid rgb(255 216 117 / 42%);
+  color: #ffe394;
+}
+
+.vault-card-medallion.kind-dust,
+.vault-card-medallion.kind-duplicateDust {
+  background: rgb(89 199 255 / 14%);
+  border-color: rgb(89 199 255 / 45%);
+  color: #8ee6ff;
+}
+
+.vault-card-medallion.kind-bonusKey {
+  background: rgb(192 132 252 / 16%);
+  border-color: rgb(192 132 252 / 48%);
+  color: #e4c2ff;
+}
+
+.vault-card-title {
+  font-size: 0.95rem;
+  color: #fff;
+}
+
+.chest-pedestal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.chest-pedestal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.36rem;
+  padding: 0.85rem 0.78rem;
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+  border: 1px solid var(--edge);
+}
+
+.chest-pedestal.tier-gilded {
+  border-color: rgb(244 205 120 / 48%);
+}
+
+.chest-pedestal.tier-mythic {
+  border-color: rgb(196 139 255 / 58%);
+  background: linear-gradient(180deg, rgb(36 24 52 / 90%), rgb(14 18 30 / 96%));
+}
+
+.chest-pedestal.has-key {
+  box-shadow: 0 0 18px rgb(244 205 120 / 24%);
+}
+
+.chest-tier-badge {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--accent-bright);
+}
+
+.chest-emblem {
+  width: 4.15rem;
+  height: 4.15rem;
+  border-radius: 0.68rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(circle, rgb(244 205 120 / 26%), rgb(255 255 255 / 4%));
+  border: 1px solid rgb(244 205 120 / 48%);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
+}
+
+.chest-emblem .portrait {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+.chest-pedestal h3 {
+  margin: 0.1rem 0 0;
+  font-size: 0.98rem;
+}
+
+.chest-pedestal p {
+  margin: 0;
+}
+
+.chest-meta {
+  color: #cfe0f5;
+  font-variant-numeric: tabular-nums;
+}
+
+.chest-actions {
+  margin-top: auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+  padding-top: 0.4rem;
+}
+
+.tribute-track {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.36rem;
+  margin-bottom: 0.95rem;
+}
+
+.tribute-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.18rem;
+  padding: 0.5rem 0.34rem;
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+  border: 1px solid var(--edge);
+  font-variant-numeric: tabular-nums;
+}
+
+.tribute-day.active-day {
+  border-color: #ffd875;
+  background: linear-gradient(180deg, rgb(244 205 120 / 22%), rgb(18 23 36 / 95%));
+  box-shadow: 0 0 14px rgb(244 205 120 / 30%);
+}
+
+.tribute-day.claimed {
+  opacity: 0.65;
+}
+
+.tribute-day.grand {
+  border-color: rgb(196 139 255 / 58%);
+  background: linear-gradient(180deg, rgb(44 26 68 / 78%), rgb(19 16 32 / 88%));
+}
+
+.tribute-grand-tag {
+  padding: 0.05rem 0.34rem;
+  border-radius: 999px;
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #161108;
+  background: linear-gradient(135deg, #f9dc84, #d99f3c);
+}
+
+.contracts-status-pill {
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: rgb(20 26 40 / 84%);
+  border: 1px solid rgb(244 205 120 / 32%);
+  color: #e6d4a4;
+  white-space: nowrap;
+}
+
+.tribute-day-num {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-dim);
+}
+
+.tribute-key {
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: var(--accent-bright);
+  text-transform: capitalize;
+}
+
+.tribute-check {
+  position: absolute;
+  top: 0.2rem;
+  right: 0.3rem;
+  color: #8ce5a8;
+  font-weight: 800;
+  font-size: 0.78rem;
+}
+
+.contracts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+}
+
+.contract-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+  border: 1px solid var(--edge);
+}
+
+.contract-card.ready,
+.trophy-card.ready {
+  border-color: #f4cd78;
+  box-shadow: 0 0 14px rgb(244 205 120 / 20%);
+}
+
+.contract-card.claimed,
+.trophy-card.claimed {
+  opacity: 0.68;
+}
+
+.contract-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.contract-main h4,
+.trophy-head h4 {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.contract-main p,
+.trophy-head p {
+  margin: 0.14rem 0 0.34rem;
+}
+
+.contract-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.contract-bar {
+  flex: 1 1 auto;
+  height: 0.42rem;
+}
+
+.contract-reward {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.32rem;
+  flex: none;
+}
+
+.trophy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+}
+
+.trophy-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+  padding: 0.62rem 0.74rem;
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+  border: 1px solid var(--edge);
+}
+
+.trophy-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.trophy-head > .tabular {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.trophy-cat {
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--accent-bright);
+}
+
+.trophy-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+/* --- Live In-Raid Destruction Combo Chain & Post-Raid Dopamine Breakdown --- */
+.combo-chain-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+  padding: 0.2rem 0.62rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgb(255 212 102 / 28%), rgb(232 104 66 / 26%));
+  border: 1px solid #ffd875;
+  color: #fff3cc;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  box-shadow: 0 0 16px rgb(244 198 84 / 35%);
+}
+
+.combo-chain-pill strong {
+  color: #ffe394;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-chronicle {
+  margin: 0.55rem 0 0.35rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius-small);
+  background: rgb(11 16 26 / 84%);
+  border: 1px solid rgb(244 205 120 / 38%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.result-levelup {
+  padding: 0.34rem 0.6rem;
+  border-radius: 0.32rem;
+  background: linear-gradient(90deg, rgb(255 216 117 / 28%), rgb(230 157 53 / 18%));
+  border: 1px solid #ffd875;
+  color: #fff1c2;
+  font-weight: 800;
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.result-loot-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.34rem;
+}
+
+.loot-pill {
+  padding: 0.16rem 0.52rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--edge);
+  background: rgb(255 255 255 / 6%);
+}
+
+.loot-pill.xp {
+  color: #8ce5a8;
+  border-color: rgb(140 229 168 / 42%);
+}
+
+.loot-pill.gold {
+  color: #ffe394;
+  border-color: rgb(244 205 120 / 48%);
+}
+
+.loot-pill.aether {
+  color: #7ee3ff;
+  border-color: rgb(89 199 255 / 45%);
+}
+
+.loot-pill.key {
+  color: #e2b8ff;
+  border-color: rgb(196 139 255 / 55%);
+  background: rgb(196 139 255 / 14%);
+}
+
+.result-bonus-note {
+  margin: 0;
+  color: #ffe394;
+  text-align: center;
+  font-weight: 700;
+}
+
+.result-objectives {
+  margin: 0;
+  padding: 0.3rem 0 0;
+  list-style: none;
+  border-top: 1px solid rgb(255 255 255 / 9%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  font-size: 0.78rem;
+  color: #8ce5a8;
+  text-align: left;
+}
+
+:root[data-reduced-motion='true'] .vault-reward-card {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vault-reward-card {
+    animation: none !important;
+  }
+}
+
+@media (max-width: 820px) {
+  .chronicle-currency-strip,
+  .chest-pedestal-grid,
+  .talent-branches,
+  .relic-slots-row,
+  .relic-catalog-grid,
+  .milestone-chest-row,
+  .difficulty-row,
+  .forge-grid,
+  .trophy-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tribute-track {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .story-box {
+    grid-template-columns: 1fr;
+    text-align: center;
+  }
+
+  .story-header {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .contract-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .contract-reward {
+    align-items: flex-start;
+  }
+}
+
+/* 32:9 Ultrawide HUD center-safe clamp so peripheral monitors keep HUD in foveal vision */
+@media (min-width: 2200px) {
+  .topbar {
+    max-width: min(2160px, calc(100vw - 2rem));
+    margin-inline: auto;
+  }
+
+  .deck {
+    max-width: min(1720px, calc(100vw - 2rem));
+  }
+}
+
+/* Steam Deck (1280x800) & handheld readable font floor (>= 12px for body & HUD labels) */
+@media (max-width: 1366px) and (min-width: 721px) {
+  .campaign-node-label,
+  .blade-item.blade-compact small,
+  .currency-meta small,
+  .milestone-label small {
+    font-size: 0.75rem;
+  }
+}
+
+/* --- Cycle 2: Faction Relic Resonance, Live Bonus Objectives & Warden Chronicle Ledger --- */
+.resonance-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.36rem;
+  margin-top: 0.45rem;
+}
+
+.resonance-pill {
+  padding: 0.22rem 0.56rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  color: #fff2c2;
+  background: linear-gradient(135deg, rgb(244 205 120 / 26%), rgb(214 146 42 / 18%));
+  border: 1px solid #ffd875;
+  box-shadow: 0 0 12px rgb(244 205 120 / 24%);
+}
+
+.resonance-hint {
+  margin: 0.4rem 0 0;
+}
+
+.raid-objectives {
+  margin: 0.36rem 0 0.12rem;
+  padding: 0.36rem 0.48rem;
+  list-style: none;
+  border-radius: 0.34rem;
+  background: rgb(9 14 23 / 74%);
+  border: 1px solid rgb(244 205 120 / 26%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  font-size: 0.74rem;
+}
+
+.raid-relic-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.24rem;
+  margin: 0.2rem 0 0.16rem;
+}
+
+.raid-relic-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  font-weight: 700;
+  background: rgb(14 20 32 / 82%);
+  border: 1px solid rgb(244 205 120 / 34%);
+  color: #f4dfa8;
+}
+
+.raid-relic-pill.rarity-rare {
+  border-color: rgb(118 192 255 / 45%);
+  color: #bce2ff;
+}
+
+.raid-relic-pill.rarity-epic {
+  border-color: rgb(196 139 255 / 48%);
+  color: #e2c4ff;
+}
+
+.raid-relic-pill.rarity-legendary {
+  border-color: rgb(255 210 112 / 68%);
+  background: linear-gradient(135deg, rgb(66 49 20 / 88%), rgb(28 24 18 / 92%));
+  color: #ffeaad;
+}
+
+.raid-relic-pill.resonance {
+  border-color: rgb(110 230 165 / 52%);
+  color: #a4f5c7;
+}
+
+.raid-obj-item {
+  display: flex;
+  align-items: center;
+  gap: 0.34rem;
+  color: #d6e2f2;
+}
+
+.raid-obj-item.done {
+  color: #8ce5a8;
+  font-weight: 600;
+}
+
+.raid-obj-check {
+  width: 0.85rem;
+  text-align: center;
+  font-weight: 800;
+}
+
+.raid-obj-label {
+  flex: 1 1 auto;
+}
+
+.raid-obj-detail {
+  color: var(--accent-bright);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chronicle-ledger {
+  margin: 0.5rem 0 0.7rem;
+  padding: 0.68rem 0.78rem;
+  border-radius: var(--radius-small);
+  background: linear-gradient(180deg, rgb(20 26 40 / 92%), rgb(12 16 26 / 96%));
+  border: 1px solid rgb(244 205 120 / 40%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.46rem;
+}
+
+.ledger-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ledger-head h3 {
+  margin: 0;
+  font-size: 0.96rem;
+  color: var(--accent-bright);
+}
+
+.ledger-head p {
+  margin: 0.12rem 0 0;
+}
+
+.ledger-links {
+  display: flex;
+  gap: 0.32rem;
+}
+
+.ledger-stats {
+  margin: 0.15rem 0 0;
+}
+
+/* --- Cycle 3: Daily First-Win 2x Badge, Endless Expedition & Reward Toasts --- */
+.blade-badge.first-win-badge {
+  background: linear-gradient(135deg, #6ef2a8, #2fb873);
+  color: #081c12;
+  border-color: #baffd9;
+  font-weight: 800;
+  box-shadow: 0 0 10px rgb(110 242 168 / 40%);
+}
+
+.first-win-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  background: linear-gradient(135deg, #6ef2a8, #2fb873);
+  color: #081c12;
+  border: 1px solid #baffd9;
+  box-shadow: 0 0 8px rgb(110 242 168 / 32%);
+  vertical-align: middle;
+}
+
+.expedition-resonances {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+  margin-top: 0.34rem;
+}
+
+.expedition-res-chip {
+  padding: 0.12rem 0.44rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #fff2c2;
+  background: rgb(244 205 120 / 20%);
+  border: 1px solid rgb(244 205 120 / 55%);
+}
+
+.expedition-endless-btn {
+  margin-top: 0.48rem;
+  width: 100%;
+  font-size: 0.78rem;
+  padding: 0.36rem 0.62rem;
+}
+
+@keyframes toastSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.reward-toast {
+  position: fixed;
+  top: calc(var(--under-bar) + 0.4rem);
+  right: var(--gap);
+  z-index: 85;
+  display: flex;
+  align-items: center;
+  gap: 0.56rem;
+  padding: 0.54rem 0.85rem;
+  max-width: min(22rem, calc(100vw - 2 * var(--gap)));
+  border-color: #ffd875;
+  background: linear-gradient(135deg, rgb(42 33 18 / 96%), rgb(14 19 30 / 97%));
+  box-shadow:
+    0 12px 32px rgb(0 0 0 / 55%),
+    0 0 18px rgb(244 205 120 / 28%);
+  pointer-events: none;
+  animation: toastSlideIn 260ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.reward-toast-glyph {
+  font-size: 1.25rem;
+  color: #ffe394;
+  flex: none;
+}
+
+.reward-toast-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+}
+
+.reward-toast-copy strong {
+  font-size: 0.86rem;
+  color: #fff2c2;
+}
+
+.reward-toast-copy small {
+  font-size: 0.74rem;
+  color: #d4e0f0;
+}
+
+:root[data-reduced-motion='true'] .reward-toast {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reward-toast {
+    animation: none !important;
+  }
+}
+
+/* --- Cycle 4: One-Click Faction Synergy Presets & Post-Raid Tactical Coach --- */
+.faction-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.36rem;
+  margin-top: 0.56rem;
+  padding-top: 0.52rem;
+  border-top: 1px solid rgb(255 255 255 / 9%);
+}
+
+.faction-presets-label {
+  font-weight: 700;
+  margin-right: 0.2rem;
+}
+
+.faction-preset-btn {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.28rem 0.56rem;
+  border-radius: var(--radius-small);
+  border: 1px solid color-mix(in srgb, var(--preset-accent, var(--accent)) 45%, var(--edge));
+  background: rgb(12 18 28 / 86%);
+  text-align: left;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    transform 120ms ease;
+}
+
+.faction-preset-crest {
+  flex: none;
+  display: inline-flex;
+}
+
+.faction-preset-crest .portrait {
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 0.3rem;
+  overflow: hidden;
+  border: 1px solid rgb(255 244 214 / 22%);
+}
+
+.faction-preset-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.04rem;
+}
+
+.faction-preset-btn strong {
+  font-size: 0.78rem;
+  color: #f4f7fc;
+}
+
+.faction-preset-btn small {
+  font-size: 0.68rem;
+  color: var(--ink-dim);
+}
+
+.faction-preset-btn.resonates {
+  border-color: var(--preset-accent, var(--accent-bright));
+  background: color-mix(in srgb, var(--preset-accent, var(--accent)) 14%, rgb(12 18 28 / 92%));
+}
+
+.faction-preset-btn.resonates small {
+  color: #ffe394;
+  font-weight: 700;
+}
+
+.faction-preset-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: #ffe394;
+}
+
+.raid-coach {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  margin: 0.45rem 0 0.2rem;
+  padding: 0.52rem 0.72rem;
+  border-radius: var(--radius-small);
+  background: linear-gradient(135deg, rgb(18 28 42 / 92%), rgb(12 18 28 / 96%));
+  border: 1px solid rgb(122 198 255 / 38%);
+  text-align: left;
+}
+
+.raid-coach-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+}
+
+.raid-coach-kicker {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #8ee0ff;
+}
+
+.raid-coach-copy p {
+  margin: 0;
+  color: #dce7f5;
+}
+
+.raid-coach-btn {
+  flex: none;
+  white-space: nowrap;
+  border-color: rgb(244 205 120 / 55%);
+  color: #ffe7a3;
+}
+
+@media (max-width: 720px) {
+  .raid-coach {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* --- Cycle 5: Field Codex Saga & Lore Archive + Cutscene Theater --- */
+.codex-lore-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.lore-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  border-left: 3px solid var(--biome-accent, var(--accent));
+}
+
+.lore-card.locked {
+  opacity: 0.72;
+}
+
+.lore-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.lore-biome-pill {
+  padding: 0.08rem 0.44rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #fff;
+  background: color-mix(in srgb, var(--biome-accent, var(--accent)) 32%, rgb(12 18 28 / 90%));
+  border: 1px solid color-mix(in srgb, var(--biome-accent, var(--accent)) 65%, transparent);
+}
+
+.lore-card h4 {
+  margin: 0.08rem 0 0;
+  font-size: 0.94rem;
+  color: var(--accent-bright);
+}
+
+.lore-body {
+  margin: 0;
+  line-height: 1.48;
+  color: #dbe5f2;
+}
+
+.lore-locked-hint {
+  margin: 0;
+  font-style: italic;
+}
+
+.saga-theater-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.theater-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.56rem 0.72rem;
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+  border: 1px solid var(--edge);
+}
+
+.theater-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.theater-copy strong {
+  font-size: 0.88rem;
+  color: #f4f7fc;
+}
+
+.theater-watch-btn {
+  flex: none;
+  white-space: nowrap;
+  border-color: rgb(244 205 120 / 48%);
+  color: #ffe7a3;
+}
+
+.trophy-monument-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.monument-status-card {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.72rem;
+  border-radius: var(--radius-small);
+  background: var(--surface-sunken);
+  border: 1px solid var(--edge);
+}
+
+.monument-status-card.erected {
+  border-color: rgb(244 205 120 / 58%);
+  background: linear-gradient(135deg, rgb(42 34 18 / 86%), rgb(14 19 30 / 95%));
+}
+
+.monument-status-icon {
+  font-size: 1.35rem;
+  flex: none;
+}
+
+.monument-status-card p {
+  margin: 0.12rem 0 0;
+}
+
+@media (max-width: 820px) {
+  .codex-lore-grid,
+  .saga-theater-grid,
+  .trophy-monument-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.vault-claim-all-btn {
+  margin-left: auto;
+  font-size: 0.78rem;
+  padding: 0.3rem 0.72rem;
+}
+
+.vault-collection-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.42rem;
+  padding-top: 0.38rem;
+  border-top: 1px solid rgb(255 255 255 / 9%);
+}
+
+.act-mastery-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+}
+
+.act-mastery-pill {
+  padding: 0.1rem 0.46rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: rgb(255 255 255 / 7%);
+  border: 1px solid var(--edge);
+  color: #dbe5f2;
+}
+
+.act-mastery-pill.standard {
+  border-color: rgb(244 205 120 / 45%);
+  color: #ffe394;
+}
+
+.act-mastery-pill.heroic {
+  border-color: rgb(89 199 255 / 45%);
+  color: #8ee0ff;
+}
+
+.act-mastery-pill.mythic {
+  border-color: rgb(206 146 255 / 50%);
+  color: #e4bdff;
+}
+
+/* --- Cycle 8: Daily Rotating Sky-Trial Challenge Card --- */
+.daily-trial-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  padding: 0.62rem 0.72rem;
+  margin-bottom: 0.68rem;
+  border-radius: var(--radius-small);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--biome-accent, var(--accent)) 18%, rgb(16 22 36 / 95%)),
+    rgb(11 16 26 / 96%)
+  );
+  border: 1px solid color-mix(in srgb, var(--biome-accent, var(--accent)) 55%, var(--edge));
+}
+
+.daily-trial-card.ready {
+  box-shadow: 0 0 18px color-mix(in srgb, var(--biome-accent, var(--accent)) 24%, transparent);
+}
+
+.daily-trial-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.daily-trial-status {
+  flex: none;
+  white-space: nowrap;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 0.08rem 0.44rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 10%);
+  color: #b8c8dc;
+}
+
+.daily-trial-status.ready {
+  background: linear-gradient(135deg, #ffd875, #e69d35);
+  color: #151006;
+}
+
+.daily-trial-card h4 {
+  margin: 0.05rem 0 0;
+  font-size: 0.96rem;
+  color: #fff4d6;
+}
+
+.daily-trial-card p {
+  margin: 0;
+}
+
+.daily-trial-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.24rem;
+}
+
+.daily-trial-loot {
+  color: #ffe394;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-trial-btn {
+  font-size: 0.78rem;
+  padding: 0.3rem 0.68rem;
+}
+
+.mission-power-line {
+  margin: 0.16rem 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.mission-power-line.favored span {
+  color: #8ce5a8;
+  font-weight: 700;
+}
+
+.mission-power-line.even span {
+  color: #ffe394;
+  font-weight: 700;
+}
+
+.mission-power-line.tough span {
+  color: #ff9c7a;
+  font-weight: 700;
+}
+
+/* --- Cycle 10: Campaign Pre-Battle Assault Force Roster --- */
+.briefing-army-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+  padding: 0.48rem 0.62rem;
+  border-radius: var(--radius-small);
+  background: rgb(9 14 23 / 74%);
+  border: 1px solid rgb(255 255 255 / 10%);
+}
+
+.briefing-army-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.briefing-tune-btn {
+  font-size: 0.72rem;
+  padding: 0.16rem 0.52rem;
+  border-color: rgb(244 205 120 / 45%);
+  color: #ffe7a3;
+}
+
+.briefing-squad-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.34rem;
+}
+
+.briefing-squad-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  padding: 0.18rem 0.46rem 0.18rem 0.24rem;
+  border-radius: 0.34rem;
+  background: rgb(255 255 255 / 5%);
+  border: 1px solid var(--edge);
+}
+
+.briefing-squad-chip.forged {
+  border-color: rgb(244 205 120 / 52%);
+  background: rgb(244 205 120 / 10%);
+}
+
+.briefing-squad-chip .portrait {
+  width: 1.55rem;
+  height: 1.55rem;
+}
+
+.briefing-squad-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.briefing-squad-meta strong {
+  font-size: 0.72rem;
+  color: #eef3fa;
+}
+
+.briefing-squad-meta small {
+  font-size: 0.66rem;
+  color: var(--accent-bright);
+  font-weight: 700;
+}
+
+/* --- Cycle 11: Paragon Mastery Passive Perks & Campaign Next-Frontier Navigator --- */
+.mastery-perks-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.24rem;
+  margin-top: 0.36rem;
+}
+
+.mastery-perk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.12rem 0.38rem;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  color: var(--ink-dim);
+  background: rgb(255 255 255 / 4%);
+  border: 1px solid rgb(255 255 255 / 12%);
+}
+
+.mastery-perk-pill strong {
+  color: var(--ink-dim);
+  font-weight: 700;
+}
+
+.mastery-perk-pill.unlocked {
+  color: #ffeab3;
+  background: rgb(244 205 120 / 16%);
+  border-color: rgb(244 205 120 / 56%);
+}
+
+.mastery-perk-pill.unlocked strong {
+  color: #ffd875;
+}
+
+.campaign-frontier-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+button.quiet.frontier-jump-btn {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.68rem;
+  border: 1px solid rgb(244 205 120 / 62%);
+  border-radius: 999px;
+  background: rgb(244 205 120 / 14%);
+  color: #ffe8a3;
+  white-space: nowrap;
+}
+
+button.quiet.frontier-jump-btn:hover:not(:disabled) {
+  background: rgb(244 205 120 / 26%);
+  border-color: rgb(255 224 140 / 88%);
+}
+
+button.quiet.frontier-jump-btn.active {
+  border-color: rgb(110 227 166 / 58%);
+  background: rgb(110 227 166 / 12%);
+  color: #8bf0be;
+  opacity: 0.94;
+}
+
+/* --- Cycle 12: Boss Titan Tactical Counter Cue --- */
+.telegraph-counter {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: rgb(255 243 214 / 86%);
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .telegraph-counter {
+    display: none;
+  }
+
+  .campaign-biomes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .campaign-biomes .biome-tab {
+    font-size: 0.72rem;
+    padding: 0.32rem 0.36rem;
+    gap: 0.28rem;
+    min-width: 0;
+  }
+
+  .campaign-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --- Cycle 13: Post-Raid Warden XP Bar & Home Citadel Defense Rating --- */
+.result-warden-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  margin-top: 0.42rem;
+  padding-top: 0.42rem;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+}
+
+.result-warden-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-size: 0.76rem;
+}
+
+.result-warden-head strong {
+  color: #ffe8a3;
+}
+
+.citadel-defense-badge {
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+  padding: 0.38rem 0.56rem;
+  margin-bottom: 0.48rem;
+  border-radius: var(--radius-small);
+  background: rgb(244 205 120 / 8%);
+  border: 1px solid rgb(244 205 120 / 34%);
+}
+
+.citadel-defense-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.citadel-defense-top strong {
+  font-size: 0.82rem;
+  color: #ffe79e;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keep voice captions legible below the centered Raid Result modal so buttons are never obstructed. */
+#hud:has(.result) .caption {
+  bottom: 1.25rem;
+}
+
+/* --- Cycle 14: Campaign Boss Titan Encounter Dossier --- */
+.briefing-boss-dossier {
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+  padding: 0.52rem 0.66rem;
+  border-radius: var(--radius-small);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--boss-accent, #f4cd78) 14%, rgb(12 16 26 / 88%)),
+    rgb(12 16 26 / 86%)
+  );
+  border: 1px solid color-mix(in srgb, var(--boss-accent, #f4cd78) 54%, var(--edge));
+}
+
+.boss-dossier-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.42rem;
+  font-size: 0.78rem;
+}
+
+.boss-dossier-crest {
+  flex: none;
+  display: inline-flex;
+}
+
+.boss-dossier-crest .portrait {
+  width: 2.05rem;
+  height: 2.05rem;
+  border-radius: 0.35rem;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--boss-accent, var(--accent)) 68%, #fff3d1);
+}
+
+.boss-dossier-tag {
+  padding: 0.1rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #161108;
+  background: var(--boss-accent, #f4cd78);
+}
+
+.boss-trophy-pill {
+  margin-left: auto;
+  padding: 0.12rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #ffe8a3;
+  background: rgb(244 205 120 / 12%);
+  border: 1px solid rgb(244 205 120 / 42%);
+}
+
+.boss-trophy-pill.earned {
+  color: #93f3bd;
+  background: rgb(94 232 156 / 12%);
+  border-color: rgb(94 232 156 / 48%);
+}
+
+.boss-dossier-phases {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.34rem;
+}
+
+.boss-phase-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  padding: 0.28rem 0.44rem;
+  border-radius: 0.32rem;
+  background: rgb(8 12 20 / 68%);
+  border: 1px solid rgb(255 255 255 / 10%);
+  font-size: 0.7rem;
+  color: #edf3fb;
+}
+
+.boss-phase-chip strong {
+  color: var(--boss-accent, #ffe082);
+  font-size: 0.66rem;
+}
+
+.boss-phase-chip small {
+  color: var(--ink-dim);
+  font-size: 0.64rem;
+}
+
+@media (max-width: 720px) {
+  .boss-dossier-phases {
+    grid-template-columns: 1fr;
+  }
+
+  .boss-trophy-pill {
+    margin-left: 0;
+  }
+}
+
+/* --- Cycle 15: War-Forge Live RPG Build Synergy Summary Strip --- */
+.forge-build-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.34rem;
+  margin-bottom: 0.55rem;
+}
+
+.build-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  padding: 0.22rem 0.54rem;
+  border-radius: 0.34rem;
+  background: rgb(11 16 26 / 82%);
+  border: 1px solid rgb(255 255 255 / 10%);
+  font-size: 0.72rem;
+}
+
+.build-stat-chip small {
+  color: var(--ink-dim);
+  font-size: 0.66rem;
+}
+
+.build-stat-chip strong {
+  color: #ffe8a3;
+  font-variant-numeric: tabular-nums;
+}
+
+.build-stat-chip.resonance {
+  border-color: rgb(110 227 166 / 48%);
+  background: rgb(110 227 166 / 10%);
+}
+
+.build-stat-chip.resonance strong {
+  color: #93f3bd;
+}
+
+/* --- Cycle 16: Sky-Expedition Endless Roadmap & Draft Resonance Preview --- */
+.expedition-roadmap-item.cleared {
+  border-color: rgb(110 227 166 / 46%);
+  background: rgb(110 227 166 / 8%);
+}
+
+.expedition-roadmap-item.cleared .roadmap-num {
+  color: #8bf0be;
+  border-color: rgb(110 227 166 / 58%);
+}
+
+.expedition-roadmap-item.endless {
+  border-color: rgb(216 158 255 / 44%);
+  background: rgb(174 114 240 / 10%);
+}
+
+.expedition-roadmap-item.endless .roadmap-num {
+  color: #e4bcff;
+  border-color: rgb(216 158 255 / 58%);
+}
+
+.relic-card.awakens-resonance {
+  border-color: rgb(110 227 166 / 75%);
+  box-shadow: 0 0 1rem rgb(94 232 156 / 22%);
+}
+
+.relic-draft-resonance {
+  display: block;
+  padding: 0.24rem 0.44rem;
+  border-radius: 0.32rem;
+  background: rgb(94 232 156 / 14%);
+  border: 1px solid rgb(94 232 156 / 52%);
+  color: #98f5c2;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+}
+
+/* --- Cycle 17: Astrolabe Vault Rapid-Open Chain & Pity Escalation Glow --- */
+.pity-banner.soft-pity {
+  border-color: rgb(244 205 120 / 62%);
+  box-shadow: inset 0 0 18px rgb(244 205 120 / 10%);
+}
+
+.pity-banner.hard-pity-next {
+  border-color: rgb(255 216 117 / 88%);
+  background: linear-gradient(90deg, rgb(52 34 22 / 92%), rgb(34 22 48 / 92%));
+  box-shadow: 0 0 18px rgb(255 216 117 / 24%);
+}
+
+.pity-banner.hard-pity-next .pity-banner-head span {
+  color: #ffe89e;
+  font-weight: 800;
+}
+
+.vault-reveal-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.32rem;
+}
+
+.vault-reveal-actions button {
+  padding: 0.28rem 0.6rem;
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.vault-card-grid {
+  grid-template-columns: repeat(auto-fit, minmax(8.4rem, 1fr));
+}
+
+button.quiet.vault-equip-cta {
+  border: 1px solid rgb(110 227 166 / 54%);
+  background: rgb(110 227 166 / 12%);
+  color: #93f3bd;
+  font-weight: 700;
+}
+
+button.quiet.vault-equip-cta:hover {
+  background: rgb(110 227 166 / 22%);
+}
+
+/* --- Cycle 18: Constellation Heroic/Mythic Halos & Warden Profile Paragon Roster --- */
+.campaign-node-disc {
+  position: relative;
+}
+
+.campaign-node.tier-heroic .campaign-node-disc {
+  border-color: #70cbff;
+  box-shadow:
+    0 0 0 2px rgb(92 200 255 / 38%),
+    0 0 0.85rem rgb(92 200 255 / 42%);
+}
+
+.campaign-node.tier-mythic .campaign-node-disc {
+  border-color: #d89eff;
+  box-shadow:
+    0 0 0 2px rgb(198 134 255 / 46%),
+    0 0 1rem rgb(198 134 255 / 54%);
+}
+
+.campaign-node-mastery {
+  position: absolute;
+  top: -0.34rem;
+  right: -0.34rem;
+  width: 0.92rem;
+  height: 0.92rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.56rem;
+  font-weight: 800;
+  line-height: 1;
+  background: #101622;
+}
+
+.campaign-node-mastery.heroic {
+  color: #82d4ff;
+  border: 1px solid #70cbff;
+}
+
+.campaign-node-mastery.mythic {
+  color: #e6beff;
+  border: 1px solid #d89eff;
+}
+
+.ledger-boss-seals {
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+  margin-top: 0.25rem;
+}
+
+.boss-seal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.34rem;
+}
+
+.boss-seal-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.36rem 0.46rem;
+  border-radius: 0.38rem;
+  background: rgb(11 16 26 / 74%);
+  border: 1px solid rgb(255 255 255 / 10%);
+  color: var(--ink-dim);
+}
+
+.boss-seal-chip.vanquished {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--seal-accent, #f4cd78) 58%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--seal-accent, #f4cd78) 18%, rgb(16 20 30 / 88%)),
+    rgb(12 16 24 / 92%)
+  );
+}
+
+.boss-seal-crest {
+  flex: none;
+  display: inline-flex;
+}
+
+.boss-seal-crest .portrait {
+  width: 1.95rem;
+  height: 1.95rem;
+  border-radius: 0.34rem;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 16%);
+  opacity: 0.52;
+  filter: grayscale(0.75);
+}
+
+.boss-seal-chip.vanquished .boss-seal-crest .portrait {
+  opacity: 1;
+  filter: none;
+  border-color: color-mix(in srgb, var(--seal-accent, #f4cd78) 72%, #fff3d1);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--seal-accent, #f4cd78) 42%, transparent);
+}
+
+.boss-seal-icon {
+  font-size: 0.96rem;
+  color: var(--seal-accent, #f4cd78);
+  opacity: 0.48;
+}
+
+.boss-seal-chip.vanquished .boss-seal-crest {
+  flex: none;
+  display: inline-flex;
+}
+
+.boss-seal-crest .portrait {
+  width: 1.95rem;
+  height: 1.95rem;
+  border-radius: 0.34rem;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 16%);
+  opacity: 0.52;
+  filter: grayscale(0.75);
+}
+
+.boss-seal-chip.vanquished .boss-seal-crest .portrait {
+  opacity: 1;
+  filter: none;
+  border-color: color-mix(in srgb, var(--seal-accent, #f4cd78) 72%, #fff3d1);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--seal-accent, #f4cd78) 42%, transparent);
+}
+
+.boss-seal-icon {
+  opacity: 1;
+}
+
+.boss-seal-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.boss-seal-meta strong {
+  font-size: 0.74rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.boss-seal-meta small {
+  font-size: 0.65rem;
+  color: var(--ink-dim);
+}
+
+.boss-seal-chip.vanquished .boss-seal-meta small {
+  color: #f4d88c;
+}
+
+.ledger-paragon-roster {
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+  margin-top: 0.48rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+}
+
+.ledger-roster-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.ledger-paragon-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.34rem;
+}
+
+.ledger-paragon-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.26rem 0.44rem;
+  border-radius: 0.34rem;
+  background: rgb(11 16 26 / 74%);
+  border: 1px solid rgb(255 255 255 / 9%);
+}
+
+.ledger-paragon-chip .portrait {
+  width: 1.85rem;
+  height: 1.85rem;
+  flex: none;
+}
+
+.ledger-paragon-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.ledger-paragon-meta strong {
+  font-size: 0.74rem;
+  color: #edf3fb;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ledger-paragon-meta small {
+  font-size: 0.66rem;
+  color: var(--accent-bright);
+}
+
+/* --- Cycle 19: Story Cutscene Controls & Post-Raid Difficulty Escalation CTA --- */
+.story-biome-tag {
+  display: inline-block;
+  margin-right: 0.36rem;
+  padding: 0.06rem 0.38rem;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #121720;
+  background: var(--biome-accent, #f4cd78);
+  vertical-align: middle;
+}
+
+.story-kbd-hint {
+  margin-left: 0.55rem;
+  font-size: 0.68rem;
+  opacity: 0.78;
+}
+
+.story-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.result-escalate-btn.tier-heroic {
+  border-color: rgb(112 203 255 / 65%);
+  background: rgb(56 132 194 / 26%);
+  color: #b8e7ff;
+}
+
+.result-escalate-btn.tier-mythic {
+  border-color: rgb(216 158 255 / 72%);
+  background: rgb(138 72 204 / 28%);
+  color: #ebd0ff;
+}
+
+/* --- Cycle 30: Boss Trophy Monument Victory Celebration Banner --- */
+.result-boss-monument {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.52rem 0.72rem;
+  border-radius: 0.42rem;
+  border: 1px solid color-mix(in srgb, var(--monument-accent, #f4cd78) 65%, transparent);
+  background: linear-gradient(
+    95deg,
+    color-mix(in srgb, var(--monument-accent, #f4cd78) 20%, rgb(16 20 30 / 92%)),
+    rgb(12 16 26 / 94%)
+  );
+  box-shadow: inset 0 0 18px color-mix(in srgb, var(--monument-accent, #f4cd78) 14%, transparent);
+  text-align: left;
+}
+
+.result-boss-monument-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.result-boss-monument-kicker {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--monument-accent, #f4cd78);
+}
+
+.result-boss-monument-copy strong {
+  font-size: 0.84rem;
+  color: #f6efe0;
+}
+
+.result-boss-monument-copy p {
+  margin: 0;
+}
+
+.result-visit-citadel {
+  flex: none;
+  white-space: nowrap;
+  border-color: color-mix(in srgb, var(--monument-accent, #f4cd78) 65%, transparent);
+  color: #fff3d1;
+}
+
+/* --- Cycle 31: Community Strongholds Search/Sort, Defense Ratings & Settings Audio Test --- */
+.community-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+}
+
+.community-toolbar .biome-filter-row {
+  margin: 0;
+}
+
+.community-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  flex: 1 1 15rem;
+  justify-content: flex-end;
+}
+
+.community-search-bar input {
+  flex: 1 1 10rem;
+  min-width: 9rem;
+  max-width: 15rem;
+  padding: 0.34rem 0.6rem;
+  border-radius: 0.36rem;
+  border: 1px solid var(--edge);
+  background: rgb(11 16 26 / 86%);
+  color: var(--ink);
+  font-size: 0.78rem;
+}
+
+.community-search-bar select {
+  padding: 0.34rem 0.52rem;
+  border-radius: 0.36rem;
+  border: 1px solid var(--edge);
+  background: rgb(11 16 26 / 86%);
+  color: var(--ink);
+  font-size: 0.76rem;
+}
+
+.stronghold-defense-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin: 0.15rem 0 0.32rem;
+}
+
+.stronghold-defense-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #f6e4b8;
+  background: rgb(244 205 120 / 12%);
+  border: 1px solid rgb(244 205 120 / 38%);
+}
+
+.stronghold-hold-rate {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #9fe8c0;
+  white-space: nowrap;
+}
+
+.settings-audio-test {
+  display: flex;
+  justify-content: flex-end;
+  margin: -0.15rem 0 0.45rem;
+}
+
+.match-chronicle {
+  margin: 0.65rem 0;
+}
+
+.modal[data-testid='match-over'] {
+  width: min(40rem, calc(100vw - 2 * var(--gap)));
+}
+
+.modal[data-testid='match-over'] > .row {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* --- Cycle 33: Online Lobby Bounty Banner & Replay Theater Progress --- */
+.online-bounty-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.5rem 0.7rem;
+  margin-bottom: 0.55rem;
+  border-radius: 0.42rem;
+  border: 1px solid rgb(244 205 120 / 42%);
+  background: linear-gradient(95deg, rgb(244 205 120 / 14%), rgb(12 18 30 / 88%));
+}
+
+.online-bounty-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.online-bounty-meta strong {
+  font-size: 0.82rem;
+  color: #f6e7c4;
+}
+
+.online-first-win-pill {
+  flex: none;
+  white-space: nowrap;
+  padding: 0.16rem 0.52rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #0b2218;
+  background: linear-gradient(135deg, #6ef0b4, #2ec282);
+}
+
+.replay-pct {
+  color: var(--accent-bright);
+  font-weight: 700;
+}
+
+/* --- Cycle 34: Endless Expedition Stage Pill & Relic Draft Loadout Summary --- */
+.expedition-stage-pill.endless {
+  background: linear-gradient(135deg, #c084fc, #f4cd78);
+  color: #150e20;
+  box-shadow: 0 0 12px rgb(192 132 252 / 42%);
+}
+
+.expedition-draft-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  margin-bottom: 0.65rem;
+}
+
+.draft-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.52rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #edf4ff;
+  background: rgb(255 255 255 / 8%);
+  border: 1px solid rgb(255 255 255 / 16%);
+}
+
+.draft-summary-pill.resonance {
+  color: #ffefc4;
+  background: rgb(244 205 120 / 16%);
+  border-color: rgb(244 205 120 / 52%);
 }

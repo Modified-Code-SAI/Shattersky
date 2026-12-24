@@ -64,16 +64,41 @@ export interface BirdOrbit {
 
 interface BiomeWildlifeLook {
   readonly birdColour: number;
+  readonly tipColour: number;
   readonly birdCount: number;
   readonly moteColour: number;
   readonly moteRate: number;
 }
 
 const WILDLIFE_BIOMES: Readonly<Record<BiomeId, BiomeWildlifeLook>> = {
-  highmeadow: { birdColour: 0xf6f3ea, birdCount: 16, moteColour: 0xfff0b2, moteRate: 3.4 },
-  suncrest: { birdColour: 0xdcb98a, birdCount: 14, moteColour: 0xffd78a, moteRate: 2.6 },
-  frostspire: { birdColour: 0xdff3ff, birdCount: 12, moteColour: 0xc2ecff, moteRate: 2.4 },
-  stormpeak: { birdColour: 0x3b3d4a, birdCount: 10, moteColour: 0xff9f54, moteRate: 2.2 },
+  highmeadow: {
+    birdColour: 0xf6f3ea,
+    tipColour: 0xffe494,
+    birdCount: 16,
+    moteColour: 0xfff0b2,
+    moteRate: 3.4,
+  },
+  suncrest: {
+    birdColour: 0xdcb98a,
+    tipColour: 0xffb852,
+    birdCount: 14,
+    moteColour: 0xffd78a,
+    moteRate: 2.6,
+  },
+  frostspire: {
+    birdColour: 0xdff3ff,
+    tipColour: 0x7eeeff,
+    birdCount: 12,
+    moteColour: 0xc2ecff,
+    moteRate: 2.4,
+  },
+  stormpeak: {
+    birdColour: 0x3b3d4a,
+    tipColour: 0xff6e2b,
+    birdCount: 10,
+    moteColour: 0xff9f54,
+    moteRate: 2.2,
+  },
 };
 
 const _pos = new Vector3();
@@ -202,6 +227,7 @@ export class SkyWildlife {
   readonly #mesh: InstancedMesh;
   readonly #animAttr: InstancedBufferAttribute;
   readonly #birdTint = uniform(new Color(WILDLIFE_BIOMES.highmeadow.birdColour));
+  readonly #tipTint = uniform(new Color(WILDLIFE_BIOMES.highmeadow.tipColour));
   #orbits: BirdOrbit[] = [];
   #biome: BiomeId = 'highmeadow';
   #centreX = 22;
@@ -246,6 +272,7 @@ export class SkyWildlife {
     this.#biome = biome;
     const look = WILDLIFE_BIOMES[biome];
     this.#birdTint.value.setHex(look.birdColour);
+    this.#tipTint.value.setHex(look.tipColour);
     this.#mesh.count = this.birdCount;
   }
 
@@ -385,7 +412,8 @@ export class SkyWildlife {
       atmosphere.sunColour.rgb.mul(float(0.85)),
       0.55,
     );
-    material.colorNode = this.#birdTint.rgb.mul(shade).mul(lightTint);
+    const featherTint: Vec3Node = mix(this.#birdTint.rgb, this.#tipTint.rgb, flap.mul(0.75));
+    material.colorNode = featherTint.mul(shade).mul(lightTint);
     return material;
   }
 }

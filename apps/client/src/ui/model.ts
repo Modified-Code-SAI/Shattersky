@@ -29,12 +29,21 @@ import type {
   WorldEventKind,
   WorldView,
 } from '@shattersky/protocol';
-import { computeIslandSynergies, type SynergyBadge } from '@shattersky/sim';
+import { computeIslandSynergies, elevationAtTile, type SynergyBadge } from '@shattersky/sim';
 import type { CaptionSpeaker } from '../audio/index.ts';
 import type { AccountModel } from '../account/account.ts';
 import type { CommunityModel } from '../account/community.ts';
 import { nextStep, type Blueprint } from '../game/blueprint.ts';
+import type { CitadelSkyMood } from '../game/atmosphere-clock.ts';
 import type { CampaignMission, CampaignProgress } from '../game/campaign.ts';
+import type {
+  CampaignDifficulty,
+  MatchRewardReceipt,
+  RaidRewardReceipt,
+  VaultOpenResult,
+  WardenChronicle,
+} from '../game/chronicle.ts';
+import type { StoryScene } from '../game/story.ts';
 import type { Bindings } from '../game/input/bindings.ts';
 import type { MasteryProgress } from '../game/mastery.ts';
 import type { ParagonId } from '../game/paragons.ts';
@@ -93,6 +102,7 @@ import type { OnlineModel } from './online.ts';
 import { keyOf, paragonPowerCards, wouldTake, type PowerCardModel } from './powers.ts';
 import type { ReplayModel } from './replay.ts';
 import { signOf, type RoleSign } from './signs.ts';
+import { weaponLine } from './weapons.ts';
 import { skyChartOf, type SkyChartModel } from './sky-chart.ts';
 import { holdsFireOf, modesNote, modesOf, type ModesModel } from './structure-modes.ts';
 import type { WarBannerModel, WarOrderModel } from './war-orders.ts';
@@ -148,7 +158,9 @@ export type Panel =
   | 'online'
   | 'codex'
   | 'campaign'
-  | 'community';
+  | 'community'
+  | 'warforge'
+  | 'vault';
 
 /** The three marks a raid can earn, as the design names them. */
 export const SIGIL_NAMES: Record<Sigil, string> = {
@@ -262,12 +274,22 @@ export function buildTopBar(
   const clocked = world.match.phaseEndsTick !== null;
   const totalSecondsLeft =
     world.match.matchEndsTick === null ? null : secondsUntil(world, world.match.matchEndsTick);
-  const economy = hasEconomy(world);
+  const isExpedition = world.match.mode === 'expedition';
+  const economy = hasEconomy(world) && !isExpedition;
   const rates =
     economy && options.data !== undefined
       ? cachedIncomePerMinute(world, player.id, options.data)
       : null;
   const streak = options.bountyStreak ?? player.bountyStreak ?? 0;
+  // Pure raid/expedition attackers have no muster buildings on their island,
+  // so fall back to the active tier's army cap (or current fielded supply)
+  // rather than showing a broken "23 / 0" supply badge.
+  const armyCapacity =
+    player.armyCapacity > 0
+      ? player.armyCapacity
+      : isExpedition
+        ? Math.max(player.armyUsed, options.data?.tier(player.tier)?.armyCapacity ?? 0)
+        : player.armyCapacity;
   return {
     skystone: {
       amount: player.resources.skystone,
@@ -285,7 +307,7 @@ export function buildTopBar(
       ...(rates !== null && rates.starshards > 0 ? { income: rates.starshards } : {}),
     },
     tier: player.tier,
-    army: { used: player.armyUsed, capacity: player.armyCapacity },
+    army: { used: player.armyUsed, capacity: armyCapacity },
     wisps: economy
       ? { free: Math.max(0, player.wisps - player.wispsBusy), total: player.wisps }
       : null,
@@ -425,6 +447,21 @@ export interface RaidModel {
   readonly rallyFlareKey?: string;
   /** True while Paragon Follow-Cam (C) is engaged. */
   readonly followCam?: boolean;
+  /** Live tactical inspector card for the standing structure under the pointer. */
+  readonly hoverTarget?: RaidHoverInspectModel | null;
+}
+
+export interface RaidHoverInspectModel {
+  readonly id: number;
+  readonly name: string;
+  readonly level: number;
+  readonly category: StructureCategory;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly weapon: string | null;
+  readonly elevated: boolean;
+  readonly focus: number;
+  readonly engaged: boolean;
 }
 
 export interface RaidExtras {
@@ -435,6 +472,7 @@ export interface RaidExtras {
   readonly breakdown?: RaidBreakdownModel | null;
   readonly rallyFlareArmed?: boolean;
   readonly followCam?: boolean;
+  readonly hoveredStructureId?: number | null;
   /**
    * Asks the simulation whether it would take a command from the player right
    * now. Null means yes. A card is lit exactly when the game would act on it.
@@ -591,6 +629,48 @@ export function buildRaidModel(
     raid.rallyExpiresTick !== null &&
     raid.rallyExpiresTick > world.tick;
 
+  let hoverTarget: RaidHoverInspectModel | null = null;
+  if (
+    raid.phase !== 'ended' &&
+    extras.hoveredStructureId !== undefined &&
+    extras.hoveredStructureId !== null &&
+    island !== undefined
+  ) {
+    const hovered = world.structures.find(
+      (entry) =>
+        entry.id === extras.hoveredStructureId &&
+        entry.island === raid.island &&
+        entry.state !== 'destroyed' &&
+        !entry.hidden &&
+        entry.hp > 0,
+    );
+    if (hovered !== undefined) {
+      const def = data.structure(hovered.type);
+      if (def !== undefined) {
+        const elevated =
+          elevationAtTile(
+            island.topology ?? 'plateau',
+            island.sizeTiles,
+            hovered.tile.tx,
+            hovered.tile.ty,
+          ) === 1;
+        const rawWeapon = weaponLine(def, hovered.level, hovered.mode);
+        hoverTarget = {
+          id: hovered.id,
+          name: def.name,
+          level: hovered.level,
+          category: def.category,
+          hp: hovered.hp,
+          maxHp: hovered.maxHp,
+          weapon: rawWeapon !== null && elevated ? `${rawWeapon} (+15% high ground)` : rawWeapon,
+          elevated,
+          focus: hovered.focus,
+          engaged: hovered.target !== null,
+        };
+      }
+    }
+  }
+
   return {
     kind: extras.kind,
     phase: raid.phase,
@@ -616,6 +696,7 @@ export function buildRaidModel(
     ...(rallyFlareActive ? { rallyFlareActive: true } : {}),
     ...(rallyFlareKey === '' ? {} : { rallyFlareKey }),
     ...(extras.followCam === undefined ? {} : { followCam: extras.followCam }),
+    ...(hoverTarget !== null ? { hoverTarget } : {}),
   };
 }
 
@@ -767,6 +848,8 @@ export interface BuildModel {
   readonly synergyCount?: number;
   /** Active sky biome of the Home Citadel when in sandbox builder mode. */
   readonly biome?: BiomeId;
+  /** Active sky-light mood of the Home Citadel when in sandbox builder mode. */
+  readonly mood?: CitadelSkyMood;
   /** True during Founding when a saved blueprint exists and has not been quick-deployed yet. */
   readonly canQuickBlueprint?: boolean;
   /** Shortcut key label for 1-Click Quick-Blueprint Deploy, if bound. */
@@ -794,6 +877,8 @@ export interface BuildExtras {
   readonly sandbox: boolean;
   /** Active Home Citadel biome in sandbox builder mode. */
   readonly biome?: BiomeId;
+  /** Active Home Citadel sky-light mood in sandbox builder mode. */
+  readonly mood?: CitadelSkyMood;
   /**
    * Asks the simulation whether it would take a command from the player right
    * now. Null means yes.
@@ -1044,6 +1129,7 @@ export function buildBuildModel(
     defense,
     synergyCount: islandSynergies.links.length,
     ...(extras.biome === undefined ? {} : { biome: extras.biome }),
+    ...(extras.mood === undefined ? {} : { mood: extras.mood }),
     ...(canQuickBlueprint ? { canQuickBlueprint: true } : {}),
     ...(canQuickBlueprint && quickBlueprintKey !== '' ? { quickBlueprintKey } : {}),
   };
@@ -1233,4 +1319,32 @@ export interface UiModel {
   readonly bountyStreak?: number;
   /** True while Paragon Follow-Cam (C) is engaged. */
   readonly followCam?: boolean;
+  /** Persistent Warden RPG Chronicle (XP, currencies, talents, War-Forge, relics, vault, contracts). */
+  readonly chronicle?: WardenChronicle;
+  /** Active theatrical portrait-backed Story Cutscene overlay, or null. */
+  readonly activeStoryScene?: StoryScene | null;
+  /** Latest opened Astrolabe Vault chest reveal result, or null. */
+  readonly vaultReveal?: VaultOpenResult | null;
+  /** Selected difficulty of the currently active Campaign raid. */
+  readonly activeCampaignDifficulty?: CampaignDifficulty;
+  /** Post-raid Chronicle XP/Crown/Dust/Objective dopamine breakdown for the finished raid. */
+  readonly lastRaidReceipt?: RaidRewardReceipt | null;
+  /** Post-match Chronicle XP/Crown/Dust/Key dopamine breakdown for Skirmish, FFA, 2v2, and Online matches. */
+  readonly lastMatchReceipt?: MatchRewardReceipt | null;
+  /** Live in-raid rapid structure destruction combo chain pill. */
+  readonly comboChain?: { readonly count: number; readonly label: string } | null;
+  /** Live in-raid Campaign Bonus Objectives tracker. */
+  readonly liveObjectives?: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly done: boolean;
+    readonly alreadyClaimed: boolean;
+    readonly detail?: string;
+  }[];
+  /** Non-blocking gilded toast when a Trophy, Daily Contract, or Level-Up unlocks. */
+  readonly rewardToast?: {
+    readonly id: number;
+    readonly title: string;
+    readonly detail: string;
+  } | null;
 }

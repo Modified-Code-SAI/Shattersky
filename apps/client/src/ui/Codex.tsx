@@ -18,8 +18,28 @@ import {
   type StructureDef,
   type UnitDef,
 } from '@shattersky/data';
-import { emptyMasteryProgress, masterySummaryFor, type MasteryProgress } from '../game/mastery.ts';
+import { emptyCampaignProgress, type CampaignProgress } from '../game/campaign.ts';
+import {
+  MAX_FORGE_RANK,
+  emptyChronicle,
+  forgeRankOf,
+  type WardenChronicle,
+} from '../game/chronicle.ts';
+import {
+  PARAGON_MASTERY_PERKS,
+  emptyMasteryProgress,
+  masterySummaryFor,
+  type MasteryProgress,
+} from '../game/mastery.ts';
 import { PARAGON_THEMES, isParagonId, type ParagonId } from '../game/paragons.ts';
+import {
+  CAMPAIGN_ACTS,
+  LORE_CODICES,
+  STORY_SCENES,
+  STORY_SPEAKERS,
+  isLoreUnlocked,
+} from '../game/story.ts';
+import { BIOMES } from '../render/biomes.ts';
 import type { UiActions } from './actions.ts';
 import { aboutParagon, aboutStructure, aboutUnit } from './about.ts';
 import { telegraphBadgeInfo } from './BossBar.tsx';
@@ -29,12 +49,14 @@ import {
   matchesCodexQuery,
   matchesCodexTier,
 } from './codex-filter.ts';
+import { invocationRankStats } from './forge-stats.ts';
 import { roman } from './format.ts';
 import { Modal } from './Menus.tsx';
 import { Portrait } from './Portrait.tsx';
 import { signOf } from './signs.ts';
 
-type CodexTab = 'paragons' | 'troops' | 'structures' | 'invocations' | 'factions' | 'bosses';
+type CodexTab =
+  'paragons' | 'troops' | 'structures' | 'invocations' | 'factions' | 'bosses' | 'saga';
 
 const TABS: readonly { readonly id: CodexTab; readonly label: string }[] = [
   { id: 'paragons', label: 'Paragons' },
@@ -43,6 +65,7 @@ const TABS: readonly { readonly id: CodexTab; readonly label: string }[] = [
   { id: 'invocations', label: 'Invocations' },
   { id: 'factions', label: 'Sky-Factions' },
   { id: 'bosses', label: 'Boss Titans' },
+  { id: 'saga', label: 'Saga & Lore' },
 ];
 
 const TIER_CHOICES: readonly AscensionTier[] = [1, 2, 3, 4, 5];
@@ -198,6 +221,24 @@ function ParagonsTab({
                         <span style={{ width: `${pct}%` }} />
                       </div>
                       <div
+                        class="mastery-perks-row"
+                        aria-label={`${paragon.name} Campaign & Solo Mastery Perks`}
+                        data-testid={`codex-perks-${id}`}
+                      >
+                        {PARAGON_MASTERY_PERKS.map((perk) => {
+                          const unlocked = summary.rank >= perk.rank;
+                          return (
+                            <span
+                              key={perk.rank}
+                              class={`mastery-perk-pill${unlocked ? ' unlocked' : ''}`}
+                              title={`Rank ${perk.rank}: ${perk.detail}`}
+                            >
+                              <strong>R{perk.rank}</strong> {perk.shortLabel}
+                            </span>
+                          );
+                        })}
+                      </div>
+                      <div
                         class="skin-row"
                         role="group"
                         aria-label={`${paragon.name} 3D Crest Skins`}
@@ -245,10 +286,12 @@ function ParagonsTab({
 }
 
 function TroopsTab({
+  chronicle,
   query,
   tier,
   onReset,
 }: {
+  chronicle: WardenChronicle;
   query: string;
   tier: AscensionTier | null;
   onReset: () => void;
@@ -272,23 +315,32 @@ function TroopsTab({
     <div class="codex-grid codex-troops" data-testid="codex-troops">
       {items.map((unit: UnitDef) => {
         const about = aboutUnit(unit.id);
+        const rank = forgeRankOf(chronicle, unit.id);
+        const maxRank = Math.min(MAX_FORGE_RANK, unit.levels.length);
+        const curLv = unit.levels[Math.min(rank - 1, unit.levels.length - 1)] ?? unit.levels[0];
         const lv1 = unit.levels[0];
         const sign = signOf(unit);
         const statLine =
-          lv1 === undefined
+          curLv === undefined
             ? ''
             : unit.attack !== undefined
-              ? `${lv1.hp} HP · ${formatDps(lv1.damage, unit.attack.cooldownMs)}`
-              : lv1.heal !== undefined
-                ? `${lv1.hp} HP · Heals ${lv1.heal}`
-                : `${lv1.hp} HP`;
+              ? `${curLv.hp} HP · ${formatDps(curLv.damage, unit.attack.cooldownMs)}`
+              : curLv.heal !== undefined
+                ? `${curLv.hp} HP · Heals ${curLv.heal}`
+                : `${curLv.hp} HP`;
         return (
           <article key={unit.id} class="codex-card" data-testid={`codex-unit-${unit.id}`}>
             <div class="codex-head">
               <Portrait id={unit.id} sign={sign} />
               <div class="codex-title">
                 <h3>
-                  {unit.name} <span class="codex-tier">{tierBadge(unit.unlockTier)}</span>
+                  {unit.name} <span class="codex-tier">{tierBadge(unit.unlockTier)}</span>{' '}
+                  <span
+                    class={`codex-forge-pill${rank >= maxRank ? ' maxed' : rank > 1 ? ' forged' : ''}`}
+                    data-testid={`codex-forge-rank-${unit.id}`}
+                  >
+                    Forge R{rank}
+                  </span>
                 </h3>
                 <p class="codex-meta">
                   {unit.role} · Squad of {unit.squadSize} ·{' '}
@@ -359,18 +411,25 @@ function StructuresTab({
                   ? ` · +${lv1?.producedPerMinute}/m ${structure.produces}`
                   : '';
               return (
-                <article key={structure.id} class="codex-card compact">
-                  <div class="codex-title">
-                    <h4>
-                      {structure.name}{' '}
-                      <span class="codex-tier">{tierBadge(structure.unlockTier)}</span>
-                    </h4>
-                    <p class="codex-stats">
-                      {lv1 === undefined ? '' : `${lv1.hp} HP`}
-                      {weaponStat}
-                      {prodStat}
-                      {lv1 === undefined ? '' : ` · ${costLine(lv1.cost)}`}
-                    </p>
+                <article
+                  key={structure.id}
+                  class="codex-card compact"
+                  data-testid={`codex-structure-${structure.id}`}
+                >
+                  <div class="codex-head">
+                    <Portrait id={structure.id} />
+                    <div class="codex-title">
+                      <h4>
+                        {structure.name}{' '}
+                        <span class="codex-tier">{tierBadge(structure.unlockTier)}</span>
+                      </h4>
+                      <p class="codex-stats">
+                        {lv1 === undefined ? '' : `${lv1.hp} HP`}
+                        {weaponStat}
+                        {prodStat}
+                        {lv1 === undefined ? '' : ` · ${costLine(lv1.cost)}`}
+                      </p>
+                    </div>
                   </div>
                   {about === null ? null : <p class="small">{about.does}</p>}
                 </article>
@@ -384,10 +443,12 @@ function StructuresTab({
 }
 
 function InvocationsTab({
+  chronicle,
   query,
   tier,
   onReset,
 }: {
+  chronicle: WardenChronicle;
   query: string;
   tier: AscensionTier | null;
   onReset: () => void;
@@ -412,22 +473,40 @@ function InvocationsTab({
         <section class="codex-group">
           <h3>Raid Invocations</h3>
           <div class="codex-grid codex-structures-grid">
-            {invocations.map((inv) => (
-              <article key={inv.id} class="codex-card compact">
-                <div class="codex-title">
-                  <h4>
-                    {inv.name} <span class="codex-tier">{tierBadge(inv.unlockTier)}</span>
-                  </h4>
-                  <p class="codex-stats">
-                    {costLine(inv.cost)} · {Math.round(inv.prepareMs / 1000)}s prepare
-                    {inv.durationMs === undefined ? '' : ` · ${Math.round(inv.durationMs / 1000)}s`}
+            {invocations.map((inv) => {
+              const rank = forgeRankOf(chronicle, inv.id);
+              const maxRank = Math.min(MAX_FORGE_RANK, 1 + (inv.upgrades?.length ?? 0));
+              const scaledStats = invocationRankStats(inv, rank);
+              return (
+                <article
+                  key={inv.id}
+                  class="codex-card compact"
+                  data-testid={`codex-invocation-${inv.id}`}
+                >
+                  <div class="codex-head">
+                    <Portrait id={inv.id} />
+                    <div class="codex-title">
+                      <h4>
+                        {inv.name} <span class="codex-tier">{tierBadge(inv.unlockTier)}</span>{' '}
+                        <span
+                          class={`codex-forge-pill${rank >= maxRank ? ' maxed' : rank > 1 ? ' forged' : ''}`}
+                          data-testid={`codex-forge-rank-${inv.id}`}
+                        >
+                          Forge R{rank}
+                        </span>
+                      </h4>
+                      <p class="codex-stats">
+                        {scaledStats} · {costLine(inv.cost)} · {Math.round(inv.prepareMs / 1000)}s
+                        prep
+                      </p>
+                    </div>
+                  </div>
+                  <p class="small">
+                    {INVOCATION_NOTES[inv.id] ?? 'Cast from your skyship during an active raid.'}
                   </p>
-                </div>
-                <p class="small">
-                  {INVOCATION_NOTES[inv.id] ?? 'Cast from your skyship during an active raid.'}
-                </p>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         </section>
       )}
@@ -436,12 +515,22 @@ function InvocationsTab({
           <h3>Warden Defense Powers</h3>
           <div class="codex-grid codex-structures-grid">
             {wardens.map((power) => (
-              <article key={power.id} class="codex-card compact">
-                <div class="codex-title">
-                  <h4>{power.name}</h4>
-                  <p class="codex-stats">
-                    {costLine(power.cost)} · {Math.round(power.cooldownMs / 1000)}s cooldown
-                  </p>
+              <article
+                key={power.id}
+                class="codex-card compact"
+                data-testid={`codex-warden-${power.id}`}
+              >
+                <div class="codex-head">
+                  <Portrait id={power.id} />
+                  <div class="codex-title">
+                    <h4>{power.name}</h4>
+                    <p class="codex-stats">
+                      {costLine(power.cost)} · {Math.round(power.cooldownMs / 1000)}s cooldown
+                      {power.durationMs === undefined
+                        ? ''
+                        : ` · ${Math.round(power.durationMs / 1000)}s`}
+                    </p>
+                  </div>
                 </div>
                 <p class="small">
                   {WARDEN_NOTES[power.id] ?? 'Used while defending your island from a raid.'}
@@ -498,7 +587,7 @@ function FactionsTab({ query, onReset }: { query: string; onReset: () => void })
             data-testid={`codex-faction-${faction.id}`}
           >
             <div class="codex-head">
-              <span class="faction-crest-swatch" aria-hidden="true" />
+              <Portrait id={faction.id} />
               <div class="codex-title">
                 <h3>
                   {faction.name}{' '}
@@ -526,7 +615,26 @@ function FactionsTab({ query, onReset }: { query: string; onReset: () => void })
   );
 }
 
-function BossesTab({ query, onReset }: { query: string; onReset: () => void }) {
+const BOSS_MISSION_MAP: Readonly<
+  Record<string, { readonly missionId: string; readonly actLabel: string }>
+> = {
+  verdantWarden: { missionId: 'hm-3', actLabel: 'Act I Boss' },
+  solarWyrm: { missionId: 'sc-3', actLabel: 'Act II Boss' },
+  glacialSovereign: { missionId: 'fs-3', actLabel: 'Act III Boss' },
+  tempestLeviathan: { missionId: 'sp-3', actLabel: 'Act IV Boss' },
+};
+
+function BossesTab({
+  campaign,
+  query,
+  onReset,
+  actions,
+}: {
+  campaign: CampaignProgress;
+  query: string;
+  onReset: () => void;
+  actions: UiActions;
+}) {
   const items = BOSS_TITANS.filter((boss: BossTitanDef) =>
     matchesCodexQuery(
       [
@@ -547,21 +655,25 @@ function BossesTab({ query, onReset }: { query: string; onReset: () => void }) {
         const weakPct = Math.round((boss.weakPointBonusPermille - 1000) / 10);
         const p2 = Math.round(boss.phase2ThresholdPermille / 10);
         const p3 = Math.round(boss.phase3ThresholdPermille / 10);
+        const meta = BOSS_MISSION_MAP[boss.id];
+        const stars = meta !== undefined ? (campaign.stars[meta.missionId] ?? 0) : 0;
+        const vanquished = stars > 0;
         return (
           <article
             key={boss.id}
-            class="codex-card boss-entry"
+            class={`codex-card boss-entry${vanquished ? ' vanquished' : ''}`}
             style={{ '--boss-accent': boss.accentHex }}
             data-testid={`codex-boss-${boss.id}`}
           >
             <div class="codex-head">
-              <span class="boss-codex-emblem" aria-hidden="true">
-                ◈
-              </span>
+              <Portrait id={boss.id} />
               <div class="codex-title">
                 <h3>
                   {boss.name}{' '}
-                  <span class="codex-tier">{BIOME_NAMES[boss.biome] ?? boss.biome}</span>
+                  <span class="codex-tier">{BIOME_NAMES[boss.biome] ?? boss.biome}</span>{' '}
+                  <span class={`boss-status-pill${vanquished ? ' vanquished' : ''}`}>
+                    {vanquished ? `Vanquished ${'★'.repeat(stars)}` : (meta?.actLabel ?? 'Boss')}
+                  </span>
                 </h3>
                 <p class="codex-meta">
                   {boss.title} ·{' '}
@@ -591,6 +703,16 @@ function BossesTab({ query, onReset }: { query: string; onReset: () => void }) {
                 );
               })}
             </ul>
+            <div class="boss-codex-foot">
+              <button
+                type="button"
+                class="quiet"
+                onClick={() => actions.openPanel('campaign')}
+                data-testid={`codex-boss-campaign-${boss.id}`}
+              >
+                {vanquished ? 'Replay in Sky-Conquest →' : 'Challenge in Sky-Conquest →'}
+              </button>
+            </div>
           </article>
         );
       })}
@@ -598,13 +720,155 @@ function BossesTab({ query, onReset }: { query: string; onReset: () => void }) {
   );
 }
 
+function SagaLoreTab({
+  campaign,
+  chronicle,
+  query,
+  onReset,
+  actions,
+}: {
+  campaign: CampaignProgress;
+  chronicle: WardenChronicle;
+  query: string;
+  onReset: () => void;
+  actions: UiActions;
+}) {
+  const loreItems = LORE_CODICES.filter((entry) =>
+    matchesCodexQuery([entry.title, entry.subtitle, entry.body, entry.unlockHint], query),
+  );
+  const scenes = STORY_SCENES.filter((scene) =>
+    matchesCodexQuery(
+      [
+        scene.title,
+        scene.kicker,
+        ...scene.lines.map((l) => `${STORY_SPEAKERS[l.speaker].name} ${l.text}`),
+      ],
+      query,
+    ),
+  );
+  if (loreItems.length === 0 && scenes.length === 0) return <EmptyCodex onReset={onReset} />;
+
+  const unlockedLoreCount = LORE_CODICES.filter((e) => isLoreUnlocked(e, campaign.stars)).length;
+  const trophyMonuments = [
+    { id: 'hm-3', title: 'Act I · Emerald Spire of Highmeadow' },
+    { id: 'sc-3', title: 'Act II · Solar Armillary of Suncrest' },
+    { id: 'fs-3', title: 'Act III · Glacial Prism of Frostspire' },
+    { id: 'sp-3', title: 'Act IV · Shattered Crown Reliquary' },
+  ] as const;
+
+  return (
+    <div class="codex-sections codex-saga" data-testid="codex-saga">
+      <section class="codex-group">
+        <h3>
+          Sky-Archipelago Lore Archive ({unlockedLoreCount} / {LORE_CODICES.length} Unlocked)
+        </h3>
+        <div class="codex-grid codex-lore-grid">
+          {loreItems.map((entry) => {
+            const unlocked = isLoreUnlocked(entry, campaign.stars);
+            const biome = BIOMES[entry.biome];
+            return (
+              <article
+                key={entry.id}
+                class={`codex-card lore-card${unlocked ? ' unlocked' : ' locked'}`}
+                style={{ '--biome-accent': biome.accentHex }}
+                data-testid={`codex-lore-${entry.id}`}
+              >
+                <div class="lore-card-head">
+                  <span class="lore-biome-pill">
+                    Act {roman(entry.act)} · {biome.shortName}
+                  </span>
+                  <span class="dim small">{entry.subtitle}</span>
+                </div>
+                <h4>{unlocked ? entry.title : 'Sealed Astrolabe Scroll'}</h4>
+                {unlocked ? (
+                  <p class="small lore-body">{entry.body}</p>
+                ) : (
+                  <p class="dim small lore-locked-hint">🔒 {entry.unlockHint}</p>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      <section class="codex-group">
+        <h3>Story Cutscene Theater ({scenes.length} Scenes)</h3>
+        <div class="saga-theater-grid" data-testid="codex-theater">
+          {scenes.map((scene) => {
+            const act = CAMPAIGN_ACTS.find((a) => a.act === scene.act);
+            const seen = chronicle.seenScenes.includes(scene.id);
+            const leadSpeaker = STORY_SPEAKERS[scene.lines[0]?.speaker ?? 'narrator'];
+            return (
+              <div key={scene.id} class="theater-card" data-testid={`theater-scene-${scene.id}`}>
+                <div class="theater-copy">
+                  <span class="dim small">
+                    {act?.roman ?? `Act ${roman(scene.act)}`} · {scene.kicker}
+                    {seen ? ' · Viewed ✓' : ''}
+                  </span>
+                  <strong>{scene.title}</strong>
+                  <small class="dim">
+                    {leadSpeaker.name} · {scene.lines.length} dialogue beats
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  class="quiet theater-watch-btn"
+                  onClick={() => {
+                    actions.closePanel();
+                    actions.replayStoryScene?.(scene.id);
+                  }}
+                  data-testid={`codex-watch-${scene.id}`}
+                >
+                  Watch Scene ▶
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section class="codex-group">
+        <h3>Home Citadel 3D Boss Trophy Monuments</h3>
+        <div class="trophy-monument-grid">
+          {trophyMonuments.map((spec) => {
+            const erected = (campaign.stars[spec.id] ?? 0) > 0;
+            return (
+              <div
+                key={spec.id}
+                class={`monument-status-card${erected ? ' erected' : ''}`}
+                data-testid={`codex-monument-${spec.id}`}
+              >
+                <span class="monument-status-icon" aria-hidden="true">
+                  {erected ? '🏆' : '◇'}
+                </span>
+                <div>
+                  <strong>{spec.title}</strong>
+                  <p class="dim small">
+                    {erected
+                      ? 'Erected on your 3D Home Citadel terrace!'
+                      : 'Conquer this Act Boss Fortress to raise this monument.'}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export const CodexPanel = memo(function CodexPanel({
   selectedParagon,
   mastery = emptyMasteryProgress(),
+  campaign = emptyCampaignProgress(),
+  chronicle = emptyChronicle(),
   actions,
 }: {
   selectedParagon: ParagonId;
   mastery?: MasteryProgress;
+  campaign?: CampaignProgress;
+  chronicle?: WardenChronicle;
   actions: UiActions;
 }) {
   const [tab, setTab] = useState<CodexTab>('paragons');
@@ -687,18 +951,34 @@ export const CodexPanel = memo(function CodexPanel({
             actions={actions}
           />
         ) : tab === 'troops' ? (
-          <TroopsTab query={query} tier={tier} onReset={resetFilters} />
+          <TroopsTab chronicle={chronicle} query={query} tier={tier} onReset={resetFilters} />
         ) : tab === 'structures' ? (
           <StructuresTab query={query} tier={tier} onReset={resetFilters} />
         ) : tab === 'invocations' ? (
-          <InvocationsTab query={query} tier={tier} onReset={resetFilters} />
+          <InvocationsTab chronicle={chronicle} query={query} tier={tier} onReset={resetFilters} />
         ) : tab === 'factions' ? (
           <FactionsTab query={query} onReset={resetFilters} />
+        ) : tab === 'bosses' ? (
+          <BossesTab campaign={campaign} query={query} onReset={resetFilters} actions={actions} />
         ) : (
-          <BossesTab query={query} onReset={resetFilters} />
+          <SagaLoreTab
+            campaign={campaign}
+            chronicle={chronicle}
+            query={query}
+            onReset={resetFilters}
+            actions={actions}
+          />
         )}
       </div>
       <div class="row">
+        <button
+          type="button"
+          class="quiet"
+          onClick={() => actions.openPanel('warforge')}
+          data-testid="codex-to-forge"
+        >
+          Open War-Forge →
+        </button>
         <button
           type="button"
           class="primary"

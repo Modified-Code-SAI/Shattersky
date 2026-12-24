@@ -14,10 +14,12 @@ import {
 } from '@shattersky/data';
 import type { ExpeditionStateView } from '@shattersky/protocol';
 import { memo } from 'preact/compat';
+import { factionResonances } from '../game/chronicle.ts';
 import type { UiActions } from './actions.ts';
 import { BrassCrest, CornerFiligree } from './Filigree.tsx';
 import { roman } from './format.ts';
 import type { ExpeditionHudModel } from './model.ts';
+import { Portrait } from './Portrait.tsx';
 
 const BIOME_LABELS: Readonly<Record<string, string>> = {
   highmeadow: 'Highmeadow',
@@ -57,24 +59,28 @@ export interface ExpeditionStageDisplay {
   readonly biomeLabel: string;
   readonly topologyLabel: string;
   readonly bossLabel: string;
+  readonly isEndless: boolean;
 }
 
-/** Resolves human-readable Stage, Biome, and Topology labels for an Expedition stage (1..5). */
+/** Resolves human-readable Stage, Biome, and Topology labels for Standard (1..5) and Endless (6+) stages. */
 export function expeditionStageMeta(
   stage: number,
   maxStages = 5,
   biome?: string,
   topology?: string,
 ): ExpeditionStageDisplay {
-  const clamped = Math.max(1, Math.min(STAGE_DEFAULTS.length, Math.trunc(stage)));
+  const safeStage = Math.max(1, Math.trunc(stage));
+  const isEndless = safeStage > maxStages;
+  const clamped = Math.max(1, Math.min(STAGE_DEFAULTS.length, safeStage));
   const fallback = STAGE_DEFAULTS[clamped - 1] ?? STAGE_DEFAULTS[0]!;
   const biomeKey = biome ?? fallback.biome;
   const topoKey = topology ?? fallback.topology;
   return {
-    stageLabel: `Stage ${stage}/${maxStages}`,
+    stageLabel: isEndless ? `Endless ${roman(safeStage)}` : `Stage ${safeStage}/${maxStages}`,
     biomeLabel: BIOME_LABELS[biomeKey] ?? biomeKey,
     topologyLabel: TOPOLOGY_LABELS[topoKey] ?? topoKey,
     bossLabel: fallback.boss,
+    isEndless,
   };
 }
 
@@ -141,7 +147,13 @@ export const ExpeditionHud = memo(function ExpeditionHud({
   const hud = expedition as ExpeditionHudModel;
   const meta = expeditionStageMeta(hud.stage, hud.maxStages, hud.biome, hud.topology);
   const activeRelics = resolveRelicList(hud.activeRelics);
+  const activeResonances = factionResonances(hud.activeRelics);
   const choices = resolveRelicList(hud.pendingChoices);
+  const canAscendEndless =
+    hud.stageCleared === true &&
+    hud.stage >= hud.maxStages &&
+    choices.length === 0 &&
+    actions.ascendEndlessExpedition !== undefined;
 
   return (
     <>
@@ -151,7 +163,10 @@ export const ExpeditionHud = memo(function ExpeditionHud({
         data-testid="expedition-hud"
       >
         <div class="expedition-hud-head">
-          <span class="expedition-stage-pill" data-testid="expedition-stage">
+          <span
+            class={`expedition-stage-pill${meta.isEndless ? ' endless' : ''}`}
+            data-testid="expedition-stage"
+          >
             {meta.stageLabel}
           </span>
           {hud.coop === true ? (
@@ -182,6 +197,25 @@ export const ExpeditionHud = memo(function ExpeditionHud({
             ))}
           </ul>
         ) : null}
+        {activeResonances.length > 0 ? (
+          <div class="expedition-resonances" data-testid="expedition-resonances">
+            {activeResonances.map((res) => (
+              <span key={res.faction} class="expedition-res-chip" title={res.summary}>
+                ✦ {res.name}
+              </span>
+            ))}
+          </div>
+        ) : null}
+        {canAscendEndless ? (
+          <button
+            type="button"
+            class="primary expedition-endless-btn"
+            onClick={() => actions.ascendEndlessExpedition?.()}
+            data-testid="expedition-ascend-endless"
+          >
+            Ascend Endless (Stage {hud.stage + 1}) →
+          </button>
+        ) : null}
       </aside>
 
       {choices.length > 0 ? (
@@ -195,22 +229,46 @@ export const ExpeditionHud = memo(function ExpeditionHud({
           >
             <CornerFiligree variant="ceremony" />
             <span class="modal-kicker">
-              Stage {roman(hud.stage)} Cleared · Astrolabe Relic Vault
+              {meta.isEndless
+                ? `Endless Stage ${roman(hud.stage)} Cleared · Astrolabe Relic Vault`
+                : `Stage ${roman(hud.stage)} Cleared · Astrolabe Relic Vault`}
             </span>
             <h2>Draft a Sky-Relic</h2>
             <BrassCrest className="expedition-draft-crest" />
             <p class="dim small expedition-draft-sub">
-              Choose one gilded relic to empower your sky-fleet for Stage{' '}
-              {Math.min(hud.maxStages, hud.stage + 1)} of {hud.maxStages}.
+              {hud.stage >= hud.maxStages
+                ? `Choose one gilded relic to empower your sky-fleet for Endless Stage ${roman(hud.stage + 1)}.`
+                : `Choose one gilded relic to empower your sky-fleet for Stage ${hud.stage + 1} of ${hud.maxStages}.`}
             </p>
+            <div class="expedition-draft-summary" data-testid="expedition-draft-summary">
+              <span class="draft-summary-pill">
+                {activeRelics.length} {activeRelics.length === 1 ? 'Relic' : 'Relics'} Active
+              </span>
+              {activeResonances.length > 0 ? (
+                activeResonances.map((res) => (
+                  <span key={res.faction} class="draft-summary-pill resonance">
+                    ✦ {res.name} ({res.tier}pc)
+                  </span>
+                ))
+              ) : (
+                <span class="dim small">
+                  Pair 2+ Relics from one Sky-Faction to awaken Resonance
+                </span>
+              )}
+            </div>
             <div class="relic-draft-grid" role="group" aria-label="Relic draft choices">
               {choices.map((relic) => {
                 const tags = formatRelicModifierTags(relic.modifiers);
+                const projected = factionResonances([...hud.activeRelics, relic.id]);
+                const awakened = projected.find((next) => {
+                  const prev = activeResonances.find((cur) => cur.faction === next.faction);
+                  return prev === undefined || next.tier > prev.tier;
+                });
                 return (
                   <button
                     key={relic.id}
                     type="button"
-                    class={`relic-card rarity-${relic.rarity}`}
+                    class={`relic-card rarity-${relic.rarity}${awakened !== undefined ? ' awakens-resonance' : ''}`}
                     onClick={() => actions.draftRelic?.(relic.id)}
                     data-testid={`relic-choice-${relic.id}`}
                   >
@@ -220,7 +278,12 @@ export const ExpeditionHud = memo(function ExpeditionHud({
                       </span>
                       <span class="relic-faction-tag">{FACTION_LABELS[relic.faction]}</span>
                     </span>
-                    <strong class="relic-card-name">{relic.name}</strong>
+                    <span class="relic-draft-identity">
+                      <span class="relic-faction-crest" aria-hidden="true">
+                        <Portrait id={relic.faction} />
+                      </span>
+                      <strong class="relic-card-name">{relic.name}</strong>
+                    </span>
                     <span class="relic-card-tagline">{relic.tagline}</span>
                     {tags.length > 0 ? (
                       <span class="relic-card-tags">
@@ -229,6 +292,14 @@ export const ExpeditionHud = memo(function ExpeditionHud({
                             {tag}
                           </span>
                         ))}
+                      </span>
+                    ) : null}
+                    {awakened !== undefined ? (
+                      <span
+                        class="relic-draft-resonance"
+                        data-testid={`draft-resonance-${relic.id}`}
+                      >
+                        ✦ Awakens {awakened.name} ({awakened.tier}pc): {awakened.summary}
                       </span>
                     ) : null}
                     <span class="relic-card-cta">Claim Relic</span>

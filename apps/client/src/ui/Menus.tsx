@@ -23,10 +23,27 @@ import {
 import type { AccountModel } from '../account/account.ts';
 import {
   MAX_CAMPAIGN_STARS,
+  bossesDefeated,
   emptyCampaignProgress,
+  missionsInBiome,
   totalCampaignStars,
   type CampaignProgress,
 } from '../game/campaign.ts';
+import {
+  availableTalentPoints,
+  emptyChronicle,
+  hasDailyFirstWin,
+  hasDailyTrialBounty,
+  todayKey,
+  unclaimedRewardCount,
+  wardenLevelSummary,
+  wardenPowerScore,
+  type MatchRewardReceipt,
+  type WardenChronicle,
+} from '../game/chronicle.ts';
+import { CAMPAIGN_ACTS } from '../game/story.ts';
+import { dailySkyTrialForDay } from '../game/sky-trials.ts';
+import { BIOMES } from '../render/biomes.ts';
 import {
   emptyMasteryProgress,
   equippedSkinFor,
@@ -34,6 +51,7 @@ import {
   type MasteryProgress,
 } from '../game/mastery.ts';
 import { keepingInShort } from './account-words.ts';
+import { Bar } from './Bar.tsx';
 import { PARAGON_IDS, PARAGON_THEMES, type ParagonId } from '../game/paragons.ts';
 import { RIVAL_NAMES } from '../game/rivals.ts';
 import {
@@ -88,8 +106,10 @@ export function Modal({
     }
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Tab' || panel === null) return;
+      const modals = document.querySelectorAll('.panel.modal');
+      if (modals.length > 0 && modals[modals.length - 1] !== panel) return;
       const items = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-        (el) => el.offsetParent !== null,
+        (el) => el.getClientRects().length > 0,
       );
       if (items.length === 0) {
         event.preventDefault();
@@ -99,15 +119,17 @@ export function Modal({
       const first = items[0];
       const last = items[items.length - 1];
       if (first === undefined || last === undefined) return;
-      if (event.shiftKey) {
-        if (document.activeElement === first || !panel.contains(document.activeElement)) {
-          event.preventDefault();
-          last.focus();
-        }
-      } else if (document.activeElement === last || !panel.contains(document.activeElement)) {
-        event.preventDefault();
-        first.focus();
+      // Explicitly cycle modal controls so macOS Safari/WebKit (which skips
+      // <button> elements on plain Tab by default) keeps focus trapped inside.
+      event.preventDefault();
+      const active = document.activeElement;
+      const index = active instanceof HTMLElement ? items.indexOf(active) : -1;
+      if (index === -1) {
+        (event.shiftKey ? last : first).focus();
+        return;
       }
+      const next = (index + (event.shiftKey ? -1 : 1) + items.length) % items.length;
+      items[next]?.focus();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
@@ -519,13 +541,19 @@ const EXPEDITION_STAGES = [
 function ExpeditionStagingPanel({
   paragon,
   bestStage,
+  chronicle,
   actions,
 }: {
   paragon: ParagonId;
   bestStage: number;
+  chronicle: WardenChronicle;
   actions: UiActions;
 }) {
   const hero = GAME_DATA.paragons.find((entry) => entry.id === paragon) ?? GAME_DATA.paragons[0];
+  const day = todayKey();
+  const dailyTrial = dailySkyTrialForDay(day);
+  const trialBiome = BIOMES[dailyTrial.biome];
+  const trialReady = hasDailyTrialBounty(chronicle, day);
   const launchSolo = (): void => {
     if (actions.playExpedition !== undefined) actions.playExpedition(false);
     else actions.playSkirmish();
@@ -536,8 +564,36 @@ function ExpeditionStagingPanel({
   };
   return (
     <div class="expedition-staging" data-testid="menu-expedition-panel">
+      <section
+        class={`daily-trial-card${trialReady ? ' ready' : ' claimed'}`}
+        style={{ '--biome-accent': trialBiome.accentHex }}
+        data-testid="daily-trial-card"
+      >
+        <div class="daily-trial-head">
+          <span class="modal-kicker">Daily Sky-Trial · {trialBiome.shortName}</span>
+          <span class={`daily-trial-status${trialReady ? ' ready' : ''}`}>
+            {trialReady ? 'Bounty Ready' : 'Cleared Today ✓'}
+          </span>
+        </div>
+        <h4>{dailyTrial.name}</h4>
+        <p class="dim small">{dailyTrial.subtitle}</p>
+        <div class="daily-trial-foot">
+          <span class="small daily-trial-loot">
+            +{dailyTrial.bountyCrowns} ☀ · +{dailyTrial.bountyDust} ✧ · 1 Gilded Key
+          </span>
+          <button
+            type="button"
+            class={trialReady ? 'primary daily-trial-btn' : 'quiet daily-trial-btn'}
+            onClick={() => actions.playDailyTrial?.()}
+            data-testid="menu-daily-trial"
+          >
+            {trialReady ? 'Launch Trial →' : 'Replay Trial'}
+          </button>
+        </div>
+      </section>
+
       <div class="expedition-staging-head">
-        <span class="modal-kicker">5-Stage Roguelite Ascent</span>
+        <span class="modal-kicker">5-Stage Roguelite Ascent + Endless</span>
         <h3>Sky-Expedition</h3>
         <p class="dim small">
           Conquer five escalating Biome Boss Titans across tactical islands. Draft a gilded Relic
@@ -545,7 +601,9 @@ function ExpeditionStagingPanel({
         </p>
         {bestStage > 0 ? (
           <p class="expedition-best-pill" data-testid="menu-expedition-best">
-            Personal Best: Stage {bestStage} / 5
+            {bestStage > 5
+              ? `Personal Best: Endless Ascension · Stage ${bestStage}`
+              : `Personal Best: Stage ${bestStage} / 5`}
           </p>
         ) : null}
       </div>
@@ -572,9 +630,10 @@ function ExpeditionStagingPanel({
       <ol class="expedition-roadmap" aria-label="Five Expedition stages">
         {EXPEDITION_STAGES.map((entry) => {
           const boss = BOSS_TITANS.find((b) => b.id === entry.bossId);
+          const cleared = bestStage >= entry.stage;
           return (
-            <li key={entry.stage} class="expedition-roadmap-item">
-              <span class="roadmap-num">{roman(entry.stage)}</span>
+            <li key={entry.stage} class={`expedition-roadmap-item${cleared ? ' cleared' : ''}`}>
+              <span class="roadmap-num">{cleared ? '✓' : roman(entry.stage)}</span>
               <span class="roadmap-body">
                 <strong>{entry.biome}</strong>
                 <small>
@@ -584,6 +643,16 @@ function ExpeditionStagingPanel({
             </li>
           );
         })}
+        <li
+          class={`expedition-roadmap-item endless${bestStage > 5 ? ' cleared' : ''}`}
+          data-testid="expedition-roadmap-endless"
+        >
+          <span class="roadmap-num">∞</span>
+          <span class="roadmap-body">
+            <strong>Endless Sky-Ascension (Stage VI+)</strong>
+            <small>Apex mutators · +1 Mythic Vault Key every 3 Stages</small>
+          </span>
+        </li>
       </ol>
     </div>
   );
@@ -599,6 +668,7 @@ export const MainMenu = memo(function MainMenu({
   account,
   campaign = emptyCampaignProgress(),
   mastery = emptyMasteryProgress(),
+  chronicle = emptyChronicle(),
   expeditionBestStage = 0,
   software = false,
   quality = 'auto',
@@ -618,6 +688,7 @@ export const MainMenu = memo(function MainMenu({
   account: AccountModel;
   campaign?: CampaignProgress;
   mastery?: MasteryProgress;
+  chronicle?: WardenChronicle;
   /** Highest Sky-Expedition stage cleared locally (0..5). */
   expeditionBestStage?: number;
   software?: boolean;
@@ -628,8 +699,31 @@ export const MainMenu = memo(function MainMenu({
   // while leaving >=68% of the right 3D sky-island canvas completely unobstructed.
   const [drawerTab, setDrawerTab] = useState<StagingTab | null>('play');
   const campaignStars = totalCampaignStars(campaign);
+  const campaignBosses = bossesDefeated(campaign);
+  const campaignIslands = Object.values(campaign.stars).filter((s) => s > 0).length;
   const paragonTheme = PARAGON_THEMES[paragon];
   const paragonRank = masterySummaryFor(mastery, paragon).rank;
+  const fleetPower = wardenPowerScore(chronicle, paragonRank);
+  const wardenLevel = wardenLevelSummary(chronicle.xp);
+  const talentPts = availableTalentPoints(chronicle);
+  const firstWinReady = hasDailyFirstWin(chronicle, todayKey());
+  const readyMilestones = CAMPAIGN_ACTS.reduce((count, act) => {
+    const rStars = missionsInBiome(act.biome).reduce(
+      (sum, m) => sum + (campaign.stars[m.id] ?? 0),
+      0,
+    );
+    return (
+      count +
+      act.milestoneChests.filter(
+        (chest) => rStars >= chest.starsRequired && !chronicle.claimedMilestones.includes(chest.id),
+      ).length
+    );
+  }, 0);
+  const vaultBadges = Math.max(
+    0,
+    unclaimedRewardCount(chronicle, todayKey(), campaignStars, campaignBosses, campaignIslands) -
+      talentPts,
+  );
 
   const toggleTab = (tab: StagingTab): void => {
     setDrawerTab((current) => (current === tab ? null : tab));
@@ -659,7 +753,14 @@ export const MainMenu = memo(function MainMenu({
             onClick={() => toggleTab('play')}
             data-testid="menu-nav-play"
           >
-            <span class="blade-title">Play</span>
+            <span class="blade-title">
+              Play
+              {firstWinReady ? (
+                <span class="blade-badge first-win-badge" data-testid="first-win-badge">
+                  2× First Win
+                </span>
+              ) : null}
+            </span>
             <small>Quick Raid, Skirmish, FFA &amp; 2v2</small>
           </button>
           <button
@@ -672,7 +773,11 @@ export const MainMenu = memo(function MainMenu({
             <span class="blade-title">
               Sky-Expedition
               {expeditionBestStage > 0 ? (
-                <span class="blade-badge">Stage {expeditionBestStage}/5</span>
+                <span class="blade-badge">
+                  {expeditionBestStage > 5
+                    ? `Endless S${expeditionBestStage}`
+                    : `Stage ${expeditionBestStage}/5`}
+                </span>
               ) : null}
             </span>
             <small>5-Stage Solo &amp; 2P Co-op Roguelite</small>
@@ -688,9 +793,46 @@ export const MainMenu = memo(function MainMenu({
               <span class="blade-badge">
                 {campaignStars}/{MAX_CAMPAIGN_STARS} ★
               </span>
+              {readyMilestones > 0 ? (
+                <span
+                  class="blade-badge reward-ping"
+                  title={`${readyMilestones} Biome Star Milestone Chest${readyMilestones > 1 ? 's' : ''} ready to claim`}
+                  data-testid="menu-campaign-chests"
+                >
+                  ✦ {readyMilestones}
+                </span>
+              ) : null}
             </span>
-            <small>20 islands &amp; 4 Boss Fortresses</small>
+            <small>4-Act Saga · 20 islands &amp; Boss Titans</small>
           </button>
+          <div class="blade-twin-row">
+            <button
+              type="button"
+              class="blade-item blade-compact"
+              onClick={() => actions.openPanel('warforge')}
+              data-testid="menu-warforge"
+            >
+              <span class="blade-title">
+                War-Forge
+                {talentPts > 0 ? <span class="blade-badge reward-ping">+{talentPts}</span> : null}
+              </span>
+              <small>Upgrades &amp; Relics</small>
+            </button>
+            <button
+              type="button"
+              class="blade-item blade-compact"
+              onClick={() => actions.openPanel('vault')}
+              data-testid="menu-vault"
+            >
+              <span class="blade-title">
+                Vault
+                {vaultBadges > 0 ? (
+                  <span class="blade-badge reward-ping">{vaultBadges}</span>
+                ) : null}
+              </span>
+              <small>Chests &amp; Trophies</small>
+            </button>
+          </div>
           <button
             type="button"
             class="blade-item"
@@ -821,6 +963,7 @@ export const MainMenu = memo(function MainMenu({
               <ExpeditionStagingPanel
                 paragon={paragon}
                 bestStage={expeditionBestStage}
+                chronicle={chronicle}
                 actions={actions}
               />
             ) : (
@@ -916,10 +1059,13 @@ export const MainMenu = memo(function MainMenu({
             <span class="warden-pill-row">
               <strong data-testid="menu-warden">{account.name}</strong>
               <span class="warden-paragon-chip">
-                {paragonTheme.shortName} · R{paragonRank}
+                Lv.{wardenLevel.level} · {paragonTheme.shortName} R{paragonRank}
               </span>
             </span>
-            <small>{keepingInShort(account)}</small>
+            <small>
+              ⚡ {amount(fleetPower)} · {amount(chronicle.crowns)} ☀ · {amount(chronicle.dust)} ✧ ·{' '}
+              {keepingInShort(account)}
+            </small>
           </span>
         </button>
         <button
@@ -1072,11 +1218,15 @@ function standingClass(
 export function MatchOver({
   model,
   live,
+  chronicle = emptyChronicle(),
+  receipt = null,
   actions,
 }: {
   model: MatchOverModel;
   /** True after a match with other people: another one starts in the "Play online" window. */
   live: boolean;
+  chronicle?: WardenChronicle;
+  receipt?: MatchRewardReceipt | null;
   actions: UiActions;
 }) {
   const [title] = OUTCOMES[model.outcome];
@@ -1191,6 +1341,55 @@ export function MatchOver({
           ))}
         </ul>
       )}
+      {receipt === null ? null : (
+        <div class="result-chronicle match-chronicle" data-testid="match-chronicle">
+          {receipt.leveledUp ? (
+            <div class="result-levelup" data-testid="match-levelup">
+              ★ WARDEN LEVEL UP! Lv. {receipt.oldLevel} → Lv. {receipt.newLevel} (+1 Talent Point ·
+              +1 Gilded Key!)
+            </div>
+          ) : null}
+          <div class="result-loot-pills">
+            <span class="loot-pill xp">+{amount(receipt.xpGained)} Warden XP</span>
+            <span class="loot-pill gold">+{amount(receipt.crownsGained)} ☀ Crowns</span>
+            <span class="loot-pill aether">+{amount(receipt.dustGained)} ✧ Dust</span>
+            {receipt.keysGained.ironwood > 0 ? (
+              <span class="loot-pill key">+{receipt.keysGained.ironwood} Ironwood Key</span>
+            ) : null}
+            {receipt.keysGained.gilded > 0 ? (
+              <span class="loot-pill key gilded">+{receipt.keysGained.gilded} Gilded Key</span>
+            ) : null}
+            {receipt.keysGained.mythic > 0 ? (
+              <span class="loot-pill key mythic">+{receipt.keysGained.mythic} Mythic Key</span>
+            ) : null}
+          </div>
+          {receipt.firstWinBonus ? (
+            <p class="small result-bonus-note" data-testid="match-first-win">
+              ★ Daily First-Victory 2× Starfire &amp; XP Bonus Applied!
+            </p>
+          ) : null}
+          {(() => {
+            const lv = wardenLevelSummary(chronicle.xp);
+            return (
+              <div class="result-warden-progress">
+                <div class="result-warden-head">
+                  <strong>
+                    Warden Lv. {lv.level} · {lv.title}
+                  </strong>
+                  <span class="dim small">
+                    {lv.nextLevelXp > 0
+                      ? `${amount(lv.currentLevelXp)} / ${amount(lv.nextLevelXp)} XP`
+                      : `${amount(lv.xp)} XP · Max Warden Level`}
+                  </span>
+                </div>
+                <div class="warden-xp-track">
+                  <Bar share={lv.progress} />
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
       {model.bestRaid === null ? null : (
         <p class="dim best" data-testid="best-raid">
           The best raid: {bestRaidInWords(model.bestRaid, names)}
@@ -1206,6 +1405,16 @@ export function MatchOver({
         >
           {live ? 'Play online again' : 'Play again'}
         </button>
+        {receipt !== null &&
+        receipt.keysGained.ironwood + receipt.keysGained.gilded + receipt.keysGained.mythic > 0 ? (
+          <button
+            type="button"
+            onClick={() => actions.openPanel('vault')}
+            data-testid="match-open-vault"
+          >
+            Open Vault Chest
+          </button>
+        ) : null}
         {model.bestRaid === null ? null : (
           <button
             type="button"

@@ -60,9 +60,19 @@ describe('writing numbers', () => {
     expect(hex(0xdeadbeef)).toBe('DEADBEEF');
   });
 
-  it('writes tiers in Roman numerals', () => {
-    expect([1, 2, 3, 4, 5].map(roman)).toEqual(['I', 'II', 'III', 'IV', 'V']);
-    expect(roman(9)).toBe('9');
+  it('writes tiers and endless stages in Roman numerals', () => {
+    expect([1, 2, 3, 4, 5, 6, 9, 14].map(roman)).toEqual([
+      'I',
+      'II',
+      'III',
+      'IV',
+      'V',
+      'VI',
+      'IX',
+      'XIV',
+    ]);
+    expect(roman(0)).toBe('0');
+    expect(roman(400)).toBe('400');
   });
 
   it('shortens large amounts', () => {
@@ -145,6 +155,20 @@ describe('the top bar', () => {
       phase: 'Founding',
       secondsLeft: 60,
     });
+  });
+
+  it('hides economy wisps and resolves army capacity fallback in Sky-Expedition', () => {
+    const { world, player } = demo();
+    const expeditionWorld: WorldView = {
+      ...world,
+      match: { ...world.match, mode: 'expedition' },
+    };
+    const noMusterPlayer: PlayerView = { ...player, tier: 2, armyUsed: 23, armyCapacity: 0 };
+    const bar = buildTopBar(expeditionWorld, noMusterPlayer, 'provingGround', false, { data });
+    expect(bar.wisps).toBeNull();
+    expect(bar.army.used).toBe(23);
+    expect(bar.army.capacity).toBe(Math.max(23, data.tier(2)?.armyCapacity ?? 0));
+    expect(bar.army.capacity).toBeGreaterThanOrEqual(23);
   });
 });
 
@@ -243,6 +267,34 @@ describe('the raid deck', () => {
     expect(buildRaidModel(world, data, spent, raid, WATCHING).hint).toBe(
       'All squads have landed. They fight on their own.',
     );
+  });
+
+  it('populates the live tactical hover inspector for visible enemy structures and hides hidden traps', () => {
+    const { world, player, raid } = demo();
+    const target = world.structures.find((s) => s.island === raid.island && s.type === 'starheart');
+    expect(target).toBeDefined();
+    if (target === undefined) return;
+    const inspected = buildRaidModel(world, data, player, raid, {
+      ...WATCHING,
+      hoveredStructureId: target.id,
+    });
+    expect(inspected.hoverTarget).toMatchObject({
+      id: target.id,
+      name: 'Starheart',
+      category: 'core',
+      hp: target.hp,
+      maxHp: target.maxHp,
+    });
+    // Hidden structures (e.g. unsprung traps) must never leak into the raider hover inspector.
+    const hiddenWorld: WorldView = {
+      ...world,
+      structures: world.structures.map((s) => (s.id === target.id ? { ...s, hidden: true } : s)),
+    };
+    const hiddenModel = buildRaidModel(hiddenWorld, data, player, raid, {
+      ...WATCHING,
+      hoveredStructureId: target.id,
+    });
+    expect(hiddenModel.hoverTarget).toBeUndefined();
   });
 });
 

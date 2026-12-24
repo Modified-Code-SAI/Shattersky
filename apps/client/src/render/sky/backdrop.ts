@@ -12,10 +12,14 @@ import {
   attribute,
   clamp,
   cos,
+  dot,
   float,
   max,
   mix,
+  normalGeometry,
+  normalize,
   positionGeometry,
+  pow,
   sin,
   smoothstep,
   texture,
@@ -142,9 +146,10 @@ export function planAmbientSkyshipRoutes(
 const _shipColor = new Color();
 
 /**
- * Builds one lightweight Style B low-poly sailing skyship geometry (~150 tris)
- * with planked hull, salmon keel trim, overhead canvas envelope, brushed-brass
- * struts, and fluttering lateen sails tagged with `sailWeight` for GPU sway.
+ * Builds one lightweight Style B sculpted sailing skyship geometry (~260 tris)
+ * with tapered octagonal canvas dirigible envelope, brass girdle bands, curved
+ * timber gondola hull, tail stabilizer fins, glowing Aether stern lantern, and
+ * fluttering swept lateen sails tagged with `sailWeight` for GPU breeze sway.
  */
 export function buildAmbientSkyshipGeometry(): BufferGeometry {
   const positions: number[] = [];
@@ -175,91 +180,128 @@ export function buildAmbientSkyshipGeometry(): BufferGeometry {
       sailWeights.push(sail);
     }
   };
-  const pushBox = (
-    cx: number,
-    cy: number,
-    cz: number,
-    w: number,
-    h: number,
-    d: number,
-    hex: number,
-    sail = 0,
+
+  /** Adds a sculpted tapered elliptical ring loft along Z (for the airship envelope & hull). */
+  const pushLoft = (
+    rings: readonly {
+      readonly z: number;
+      readonly cy: number;
+      readonly rx: number;
+      readonly ry: number;
+      readonly hex: number;
+    }[],
+    sides: number,
   ): void => {
-    const hx = w * 0.5;
-    const hy = h * 0.5;
-    const hd = d * 0.5;
-    const v: readonly P3[] = [
-      [cx - hx, cy - hy, cz - hd],
-      [cx + hx, cy - hy, cz - hd],
-      [cx + hx, cy + hy, cz - hd],
-      [cx - hx, cy + hy, cz - hd],
-      [cx - hx, cy - hy, cz + hd],
-      [cx + hx, cy - hy, cz + hd],
-      [cx + hx, cy + hy, cz + hd],
-      [cx - hx, cy + hy, cz + hd],
-    ];
-    const faces: readonly (readonly [number, number, number, number])[] = [
-      [4, 5, 6, 7],
-      [1, 0, 3, 2],
-      [0, 4, 7, 3],
-      [5, 1, 2, 6],
-      [3, 7, 6, 2],
-      [0, 1, 5, 4],
-    ];
-    for (const [i0, i1, i2, i3] of faces) {
-      const a = v[i0]!;
-      const b = v[i1]!;
-      const c = v[i2]!;
-      const e = v[i3]!;
-      pushTri(a, b, c, hex, sail);
-      pushTri(a, c, e, hex, sail);
+    const ringPts = (ring: (typeof rings)[number]): P3[] => {
+      const pts: P3[] = [];
+      for (let i = 0; i < sides; i++) {
+        const a = (i / sides) * Math.PI * 2 + Math.PI / sides;
+        pts.push([Math.cos(a) * ring.rx, ring.cy + Math.sin(a) * ring.ry, ring.z]);
+      }
+      return pts;
+    };
+    for (let r = 0; r < rings.length - 1; r++) {
+      const r0 = rings[r]!;
+      const r1 = rings[r + 1]!;
+      const p0 = ringPts(r0);
+      const p1 = ringPts(r1);
+      const hex = r1.hex;
+      for (let i = 0; i < sides; i++) {
+        const next = (i + 1) % sides;
+        const a = p0[i]!;
+        const b = p0[next]!;
+        const c = p1[next]!;
+        const d = p1[i]!;
+        if (r0.rx > 0.01 || r0.ry > 0.01) pushTri(a, b, c, hex, 0);
+        if (r1.rx > 0.01 || r1.ry > 0.01) pushTri(a, c, d, hex, 0);
+      }
     }
   };
 
-  // Planked timber hull + salmon-terracotta keel prow (+Z is bow).
-  pushBox(0, 0, -0.2, 1.5, 0.95, 4.6, 0x8a5e3c);
-  pushBox(0, -0.42, 0.0, 0.9, 0.36, 4.8, 0xc86950);
-  // Pointed bowsprit prow.
-  const prowTip: P3 = [0, 0.35, 3.6];
-  const bowTL: P3 = [-0.72, 0.45, 2.1];
-  const bowTR: P3 = [0.72, 0.45, 2.1];
-  const bowB: P3 = [0, -0.5, 2.1];
-  pushTri(bowTL, bowTR, prowTip, 0xc86950, 0);
-  pushTri(bowTR, bowB, prowTip, 0x7d5231, 0);
-  pushTri(bowB, bowTL, prowTip, 0x7d5231, 0);
-  // Stern cabin + luminous Aether stern lantern.
-  pushBox(0, 0.72, -1.65, 1.15, 0.7, 1.35, 0xb88b5a);
-  pushBox(0, 1.12, -1.65, 1.32, 0.16, 1.5, 0xc86950);
-  pushBox(0, 0.12, -2.65, 0.42, 0.42, 0.42, 0x38bdf8);
+  // Sculpted 8-sided tapered dirigible gas envelope (+Z bow to -Z stern, ~112 tris).
+  // Warm parchment-ivory ribs, salmon-terracotta mid-stripe, and brushed-brass nose/tail caps.
+  pushLoft(
+    [
+      { z: 4.35, cy: 3.35, rx: 0.0, ry: 0.0, hex: 0xe2b45c },
+      { z: 3.35, cy: 3.35, rx: 0.78, ry: 0.72, hex: 0xe2b45c },
+      { z: 2.05, cy: 3.38, rx: 1.38, ry: 1.24, hex: 0xefe3c6 },
+      { z: 0.65, cy: 3.4, rx: 1.56, ry: 1.38, hex: 0xc86448 },
+      { z: -0.65, cy: 3.38, rx: 1.52, ry: 1.34, hex: 0xefe3c6 },
+      { z: -2.25, cy: 3.35, rx: 1.15, ry: 1.02, hex: 0xe2d2b0 },
+      { z: -3.55, cy: 3.32, rx: 0.56, ry: 0.5, hex: 0xd6a64c },
+      { z: -4.45, cy: 3.32, rx: 0.0, ry: 0.0, hex: 0xd6a64c },
+    ],
+    8,
+  );
 
-  // Overhead canvas buoyancy balloon + brushed-brass ribs.
-  pushBox(0, 3.35, 0.1, 2.3, 2.0, 6.2, 0xefe5ce);
-  pushBox(0, 3.35, 0.1, 2.42, 2.1, 0.9, 0xc86950);
-  pushBox(0, 3.35, 2.2, 1.6, 1.35, 1.5, 0xf4cd78);
-  pushBox(0, 3.35, -2.8, 1.45, 1.25, 1.4, 0xe4d5b6);
-  // Rigging masts connecting hull & gas bag.
-  pushBox(-0.68, 1.75, 1.1, 0.1, 2.4, 0.1, 0xf4cd78);
-  pushBox(0.68, 1.75, 1.1, 0.1, 2.4, 0.1, 0xf4cd78);
-  pushBox(-0.68, 1.75, -1.1, 0.1, 2.4, 0.1, 0xf4cd78);
-  pushBox(0.68, 1.75, -1.1, 0.1, 2.4, 0.1, 0xf4cd78);
+  // Sculpted curved wooden skyship gondola hull (6-sided tapered boat keel, ~48 tris).
+  pushLoft(
+    [
+      { z: 3.35, cy: 0.42, rx: 0.0, ry: 0.0, hex: 0xc86448 },
+      { z: 1.85, cy: 0.12, rx: 0.68, ry: 0.46, hex: 0x8a5d3b },
+      { z: 0.0, cy: 0.02, rx: 0.86, ry: 0.54, hex: 0x7a5032 },
+      { z: -1.75, cy: 0.22, rx: 0.72, ry: 0.5, hex: 0x9c6e46 },
+      { z: -2.65, cy: 0.45, rx: 0.0, ry: 0.0, hex: 0x38bdf8 },
+    ],
+    6,
+  );
 
-  // Twin billowing lateen side-sails & stern pennant (sailWeight = 1 -> GPU breeze flutter).
+  // Glowing Aether stern thruster beacon (small diamond octahedron, 8 tris).
+  const gTop: P3 = [0, 0.78, -2.72];
+  const gBot: P3 = [0, 0.14, -2.72];
+  const gL: P3 = [-0.3, 0.46, -2.72];
+  const gR: P3 = [0.3, 0.46, -2.72];
+  const gBack: P3 = [0, 0.46, -3.15];
+  const gFront: P3 = [0, 0.46, -2.35];
+  pushTri(gTop, gR, gBack, 0x38bdf8, 0);
+  pushTri(gR, gBot, gBack, 0x38bdf8, 0);
+  pushTri(gBot, gL, gBack, 0x38bdf8, 0);
+  pushTri(gL, gTop, gBack, 0x38bdf8, 0);
+  pushTri(gTop, gFront, gR, 0x38bdf8, 0);
+  pushTri(gR, gFront, gBot, 0x38bdf8, 0);
+  pushTri(gBot, gFront, gL, 0x38bdf8, 0);
+  pushTri(gL, gFront, gTop, 0x38bdf8, 0);
+
+  // Diagonal brass suspension rigging fins joining hull and balloon (8 tris).
   for (const side of [-1, 1]) {
-    const rootTop: P3 = [side * 0.75, 1.75, 0.85];
-    const rootBot: P3 = [side * 0.75, 0.4, 0.85];
-    const wingTip: P3 = [side * 2.95, 1.25, -0.75];
-    const wingBack: P3 = [side * 2.1, 0.2, -1.4];
+    const hF: P3 = [side * 0.62, 0.48, 1.15];
+    const hB: P3 = [side * 0.58, 0.52, -1.15];
+    const eF: P3 = [side * 1.12, 2.38, 1.05];
+    const eB: P3 = [side * 1.08, 2.38, -1.05];
+    pushTri(hF, eF, hB, 0xc99c4a, 0);
+    pushTri(hB, eF, eB, 0xc99c4a, 0);
+  }
+
+  // Swept crimson & brass tail stabilizer fins on the balloon stern (12 tris).
+  const finTopA: P3 = [0, 4.18, -2.15];
+  const finTopB: P3 = [0, 5.05, -3.65];
+  const finTopC: P3 = [0, 3.62, -3.85];
+  pushTri(finTopA, finTopB, finTopC, 0xc86448, 0.35);
+  pushTri(finTopA, finTopC, finTopB, 0xc86448, 0.35);
+  for (const side of [-1, 1]) {
+    const fA: P3 = [side * 0.9, 3.35, -2.2];
+    const fB: P3 = [side * 2.15, 3.45, -3.55];
+    const fC: P3 = [side * 0.45, 3.32, -3.9];
+    pushTri(fA, fB, fC, 0xe8c070, 0.35);
+    pushTri(fA, fC, fB, 0xe8c070, 0.35);
+  }
+
+  // Twin billowing swept lateen wing-sails & stern pennant (sailWeight = 1 -> GPU breeze flutter, 10 tris).
+  for (const side of [-1, 1]) {
+    const rootTop: P3 = [side * 0.72, 1.72, 0.95];
+    const rootBot: P3 = [side * 0.72, 0.46, 0.85];
+    const wingTip: P3 = [side * 3.1, 1.38, -0.7];
+    const wingBack: P3 = [side * 2.15, 0.32, -1.45];
     pushTri(rootTop, wingTip, rootBot, 0xf7eed8, 1);
     pushTri(rootTop, rootBot, wingTip, 0xf7eed8, 1);
-    pushTri(rootBot, wingTip, wingBack, 0xede0c2, 1);
-    pushTri(rootBot, wingBack, wingTip, 0xede0c2, 1);
+    pushTri(rootBot, wingTip, wingBack, 0xeadbc0, 1);
+    pushTri(rootBot, wingBack, wingTip, 0xeadbc0, 1);
   }
-  // Trailing salmon-brass stern pennant.
-  const penTop: P3 = [0, 4.1, -3.5];
-  const penBot: P3 = [0, 2.6, -3.5];
-  const penTip: P3 = [0, 3.35, -5.2];
-  pushTri(penTop, penBot, penTip, 0xc86950, 1);
-  pushTri(penTop, penTip, penBot, 0xc86950, 1);
+  const penTop: P3 = [0, 3.68, -4.15];
+  const penBot: P3 = [0, 2.95, -4.15];
+  const penTip: P3 = [0, 3.32, -5.6];
+  pushTri(penTop, penBot, penTip, 0xc86448, 1);
+  pushTri(penTop, penTip, penBot, 0xc86448, 1);
 
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
@@ -437,10 +479,20 @@ export function createFarMaterial(
   material.positionNode = at.add(vec3(0, rise, 0));
 
   // Retint baked Highmeadow vertex colours to match the active biome's rock and meadow palette.
+  // Luminance-preserving re-mapping avoids channel-ratio clamping artifacts (e.g. green Frostspire islets).
   const greenery = smoothstep(0.85, 1.08, tint.g.div(max(tint.r, 0.001)));
   const rockScale = clamp(PALETTE_UNIFORMS.stone.div(BASE_STONE), vec3(0.25), vec3(2.5));
-  const grassScale = clamp(PALETTE_UNIFORMS.grassMid.div(BASE_GRASS), vec3(0.25), vec3(2.5));
-  const biometint = tint.mul(mix(rockScale, grassScale, greenery));
+  const vertexLuma = dot(tint, vec3(0.299, 0.587, 0.114));
+  const baseGrassLuma = dot(BASE_GRASS, vec3(0.299, 0.587, 0.114));
+  const lumaRatio = clamp(vertexLuma.div(max(baseGrassLuma, 0.015)), 0.45, 1.48);
+  const remappedGrass = PALETTE_UNIFORMS.grassMid.mul(lumaRatio);
+  const facing = normalize(normalGeometry);
+  const snowDusted = mix(
+    remappedGrass,
+    vec3(0.88, 0.94, 0.99),
+    smoothstep(0.35, 0.85, facing.y).mul(PALETTE_UNIFORMS.snowCap).mul(0.55),
+  );
+  const biometint = mix(tint.mul(rockScale), snowDusted, greenery);
 
   // Broad strokes of lighter and darker, as on everything else, but wider:
   // from this far off a fine stroke would only be noise.
@@ -449,6 +501,28 @@ export function createFarMaterial(
   // And drifts as wide as a meadow, which the few points of a far island cannot carry.
   const broad: Vec4Node = texture(noise, at.xz.mul(0.013));
   material.colorNode = wash(biometint, dab.r, fleck.g).mul(mix(float(0.86), float(1.1), broad.b));
+  // 0-draw-call Aether levitation underside core veins & sunlit horizon cliff catchlights.
+  const underside = smoothstep(-0.22, 0.28, facing.y).oneMinus();
+  const calderaUnder = underside.mul(PALETTE_UNIFORMS.calderaGlow);
+  const liftPulse = sin(atmosphere.time.mul(1.15).add(afloat.x)).mul(0.18).add(0.82);
+  const liftVein = smoothstep(0.46, 0.84, fleck.r.mul(0.65).add(dab.g.mul(0.35)))
+    .mul(underside)
+    .mul(greenery.oneMinus())
+    .mul(liftPulse);
+  const sunCatch = pow(max(dot(facing, atmosphere.sunDirection), 1e-5), float(2.6))
+    .mul(smoothstep(0.12, 0.72, facing.y))
+    .mul(
+      mix(
+        float(0.09),
+        float(0.16),
+        PALETTE_UNIFORMS.snowCap.add(PALETTE_UNIFORMS.desertSheen).clamp(0, 1),
+      ),
+    );
+  material.emissiveNode = vec3(1.1, 0.3, 0.06)
+    .mul(calderaUnder)
+    .mul(0.32)
+    .add(PALETTE_UNIFORMS.veinColour.mul(liftVein).mul(0.42).mul(atmosphere.glow))
+    .add(atmosphere.sunColour.rgb.mul(sunCatch).mul(atmosphere.glow));
   material.roughnessNode = float(0.94);
   material.metalnessNode = float(0);
   return material;

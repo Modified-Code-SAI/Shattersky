@@ -11,6 +11,7 @@ import {
   clamp,
   float,
   length,
+  max,
   mix,
   positionGeometry,
   pow,
@@ -85,7 +86,7 @@ export class ScorchMarks {
 
     const material = new MeshBasicNodeMaterial();
     const place: Vec4Node = attribute('scorchPlace', 'vec4');
-    // state: x = alpha, y = emberHeat (0..1), z = seed, w = unused
+    // state: x = alpha, y = emberHeat (0..1), z = seed, w = liveEmberPulse (0.7..1.15)
     const state: Vec4Node = attribute('scorchState', 'vec4');
     const corner: Vec2Node = positionGeometry.xz;
 
@@ -102,18 +103,27 @@ export class ScorchMarks {
 
     // Ragged outer rim perturbed by noise so craters look scorched into earth, never circular stamps.
     const raggedDist = dist.add(grit.r.sub(0.5).mul(0.28)).add(cracks.g.sub(0.5).mul(0.14));
-    const mask = smoothstep(1.0, 0.25, raggedDist);
-    const craterCore = smoothstep(0.68, 0.08, raggedDist);
+    const mask = smoothstep(0.25, 1.0, raggedDist).oneMinus();
+    const craterCore = smoothstep(0.08, 0.68, raggedDist).oneMinus();
+    // Subtle raised ash-ejecta rim separating the deep charred center from outer soot.
+    const ejectaRim = smoothstep(0.46, 0.72, raggedDist).mul(
+      smoothstep(0.72, 0.96, raggedDist).oneMinus(),
+    );
 
-    // Dark charred soot core with slightly lighter ash ring and brief glowing magma cracks when hot.
-    const soot: Vec3Node = mix(vec3(0.11, 0.095, 0.085), vec3(0.035, 0.03, 0.03), craterCore);
-    const emberMask = smoothstep(0.58, 0.86, cracks.r.mul(0.65).add(grit.b.mul(0.35)))
-      .mul(smoothstep(0.92, 0.15, raggedDist))
-      .mul(state.y);
-    const ember: Vec3Node = vec3(2.4, 0.85, 0.22).mul(emberMask);
+    // Dark charred soot core with textured ash rim and pulsing fractured magma fissures when hot.
+    const baseSoot: Vec3Node = mix(vec3(0.11, 0.095, 0.085), vec3(0.032, 0.028, 0.028), craterCore);
+    const soot: Vec3Node = mix(baseSoot, vec3(0.18, 0.16, 0.14), ejectaRim.mul(0.42));
+    const emberVeins = smoothstep(0.5, 0.82, cracks.r.mul(0.65).add(grit.b.mul(0.35))).mul(
+      smoothstep(0.12, 0.94, raggedDist).oneMinus(),
+    );
+    const emberCore = smoothstep(0.04, 0.56, raggedDist).oneMinus().mul(0.48);
+    const emberMask = clamp(emberVeins.add(emberCore), 0, 1.3).mul(state.y).mul(state.w);
+    const ember: Vec3Node = mix(vec3(2.35, 0.7, 0.14), vec3(3.0, 1.55, 0.45), emberCore).mul(
+      emberMask,
+    );
 
     material.colorNode = soot.add(ember);
-    material.opacityNode = clamp(pow(mask, float(1.35)).mul(state.x), 0, 0.88);
+    material.opacityNode = clamp(pow(max(mask, 1e-5), float(1.35)).mul(state.x), 0, 0.88);
     material.transparent = true;
     material.depthWrite = false;
     material.blending = NormalBlending;
@@ -168,11 +178,12 @@ export class ScorchMarks {
       // Hold full char for the first 45% of lifetime, then fade smoothly away.
       const fade = t < 0.45 ? 1 : 1 - (t - 0.45) / 0.55;
       const smoothFade = fade * fade * (3 - 2 * fade);
-      // Hot craters glow bright orange-red for the first ~2.6 seconds as they cool.
-      const heat = entry.hot > 0 ? Math.max(0, 1 - entry.age / 2.6) : 0;
+      // Hot craters pulse warmly with glowing magma fissures over the first ~5.5 seconds as they cool.
+      const heat = entry.hot > 0 ? Math.max(0, 1 - entry.age / 5.5) : 0;
+      const pulse = 0.82 + 0.28 * Math.sin(entry.age * 7.2 + entry.seed * 3.1);
 
       this.#place.setXYZW(write, entry.x, entry.z, entry.radius, 0);
-      this.#state.setXYZW(write, 0.78 * smoothFade, heat * heat, entry.seed, 0);
+      this.#state.setXYZW(write, 0.78 * smoothFade, heat * heat, entry.seed, pulse);
       write++;
     }
     this.#entries.length = write;

@@ -9,10 +9,13 @@
  */
 import {
   attribute,
+  dot,
   float,
   max,
   mix,
+  normalize,
   positionGeometry,
+  pow,
   sin,
   smoothstep,
   texture,
@@ -141,8 +144,35 @@ export function createFoliageMaterial(
   // A leaf's green is at least as strong as its red, and bark's is about half
   // of it: bark stays plain.
   const leafy = smoothstep(0.75, 0.95, tint.g.div(max(tint.r, 0.001)));
-  material.colorNode = washed.mul(mix(vec3(1), leafHue.mul(leafLight), leafy));
-  material.roughnessNode = float(0.92);
+  const unitNormal = normalize(facing);
+  // Painterly sunlit subsurface crown translucency warming sun-kissed upper tufts.
+  const sunDot = max(dot(unitNormal, atmosphere.sunDirection), 0);
+  const sunRim = smoothstep(0.16, 0.88, sunDot).mul(dabs).mul(leafy);
+  const crownTranslucency = pow(max(sunDot, 1e-5), float(2.2)).mul(dabs).mul(leafy);
+  let finalColor: Vec3Node = washed
+    .mul(mix(vec3(1), leafHue.mul(leafLight), leafy))
+    .add(atmosphere.sunColour.rgb.mul(sunRim).mul(0.12))
+    .add(vec3(0.95, 1.0, 0.56).mul(PALETTE_UNIFORMS.leafTint).mul(crownTranslucency).mul(0.085));
+
+  // Frostspire Alpine Snow-Caps: crisp painterly snow resting on upward-facing crown tops with winter diamond glint.
+  const snowMask = smoothstep(0.24, 0.72, unitNormal.y.add(dab.r.mul(0.32)).sub(0.06))
+    .mul(leafy)
+    .mul(PALETTE_UNIFORMS.snowCap);
+  const snowGlint = pow(max(dabs.mul(fleck.b), 1e-5), float(3.4))
+    .mul(snowMask)
+    .mul(sunDot);
+  finalColor = mix(finalColor, vec3(0.9, 0.95, 1.0), snowMask.mul(0.9));
+
+  // Stormpeak Caldera Under-Lighting: warm molten ember rim catching overhanging tree undersides.
+  const underMask = smoothstep(-0.32, 0.34, unitNormal.y)
+    .oneMinus()
+    .mul(PALETTE_UNIFORMS.calderaGlow);
+  const emberFlicker = sin(atmosphere.time.mul(1.6).add(phase)).mul(0.14).add(0.86);
+  const calderaRim = vec3(1.15, 0.34, 0.08).mul(underMask).mul(emberFlicker).mul(0.36);
+
+  material.colorNode = finalColor;
+  material.emissiveNode = calderaRim.add(vec3(0.86, 0.96, 1.0).mul(snowGlint).mul(0.55));
+  material.roughnessNode = mix(float(0.92), float(0.68), snowMask);
   material.metalnessNode = float(0);
   return material;
 }

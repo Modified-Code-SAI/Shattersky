@@ -4,6 +4,8 @@
  */
 import type { TeamPingKind } from '@shattersky/protocol';
 import type { SharedStronghold } from '../account/community.ts';
+import type { CitadelSkyMood } from '../game/atmosphere-clock.ts';
+import type { CampaignDifficulty, ChestTier } from '../game/chronicle.ts';
 import type { OnlineKind } from '../game/lobby.ts';
 import type { ParagonId } from '../game/paragons.ts';
 import type { PresetId } from '../game/presets.ts';
@@ -155,8 +157,10 @@ export interface UiActions {
   // Campaign, Biomes, Mastery & Community
   /** Switches the Home Citadel's 3D sky biome and persists it. */
   setCitadelBiome(biome: BiomeId): void;
-  /** Launches one of the 12 Sky-Conquest campaign islands. */
-  launchCampaignMission(missionId: string): void;
+  /** Switches the Home Citadel's live sky-light mood (Dawn / Noon / Dusk / Starfall). */
+  setCitadelMood?(mood: CitadelSkyMood): void;
+  /** Launches one of the 20 Sky-Conquest campaign islands (Standard, Heroic, or Mythic). */
+  launchCampaignMission(missionId: string, difficulty?: CampaignDifficulty): void;
   /** Equips an unlocked 3D Crest Skin on a Paragon hero. */
   equipParagonSkin(paragon: ParagonId, skinId: string): void;
   /** Launches an immediate assault against a published community stronghold. */
@@ -224,8 +228,48 @@ export interface UiActions {
   /** Focuses or claims an active mid-match World Event beacon. */
   claimWorldEvent?(eventId: number): void;
 
+  // Story Saga, Warden Chronicle, War-Forge, Talents, Sky-Relics & Astrolabe Vault
+  /** Dismisses or completes the active Story Dialogue cutscene. */
+  dismissStoryScene?(): void;
+  /** Replays any unlocked Story Dialogue scene from the Campaign map. */
+  replayStoryScene?(sceneId: string): void;
+  /** Invests 1 Warden Talent Point into a 3-branch skill node. */
+  investTalent?(talentId: string): void;
+  /** Resets all spent Warden Talent Points for free. */
+  resetTalents?(): void;
+  /** Upgrades a troop or Invocation's permanent War-Forge rank (1..5). */
+  upgradeForgeSubject?(subjectId: string): void;
+  /** Crafts an unowned Sky-Relic using Astral Dust. */
+  craftRelic?(relicId: string): void;
+  /** Equips or unequips an owned Sky-Relic in the 3 active loadout slots. */
+  toggleEquipRelic?(relicId: string): void;
+  /** One-click equips owned Sky-Relics prioritizing a Sky-Faction to trigger Resonance. */
+  equipFactionLoadout?(faction: 'hearthguard' | 'foundry' | 'observatory' | 'corsairs'): void;
+  /** Plays a subtle parchment/brass foley tick when advancing Story Dialogue lines. */
+  playDialogueTick?(): void;
+  /** Opens an Astrolabe Vault chest using a Key or Starfire Crowns. */
+  openVaultChest?(tier: ChestTier, payWithCrowns?: boolean): void;
+  /** Clears the current chest reveal cards to open another or inspect rewards. */
+  dismissVaultReveal?(): void;
+  /** Claims today's 7-Day Tribute Streak reward. */
+  claimDailyTribute?(): void;
+  /** Claims a completed Daily Sky-Contract reward. */
+  claimDailyContract?(contractId: string): void;
+  /** Claims a Biome Star Milestone Treasure Chest (5★ / 10★ / 15★). */
+  claimBiomeMilestone?(milestoneId: string): void;
+  /** Claims a completed Warden Trophy Hall achievement reward. */
+  claimAchievement?(achievementId: string): void;
+  /** Claims all ready Tribute, Daily Sky-Contracts, and Trophy Hall rewards in one click. */
+  claimAllVaultRewards?(): void;
+  /** Continues a victorious 5-stage Sky-Expedition into Endless Sky-Ascension (Stage 6+). */
+  ascendEndlessExpedition?(): void;
+  /** Launches today's date-seeded Daily Rotating Sky-Trial Challenge fortress. */
+  playDailyTrial?(): void;
+
   // Settings
   changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void;
+  /** Plays a short harmonic test chime so players can verify their live audio mix in Settings. */
+  testAudioCue?(): void;
   beginRebind(action: string, place: number): void;
   clearBinding(action: string, place: number): void;
   resetBindings(): void;

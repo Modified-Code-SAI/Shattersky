@@ -6,6 +6,7 @@
  */
 import { useContext } from 'preact/hooks';
 import type { UiActions } from './actions.ts';
+import { BrassCrest, CornerFiligree } from './Filigree.tsx';
 import { clock } from './format.ts';
 import { SIGIL_NAMES } from './model.ts';
 import { Names } from './names.ts';
@@ -16,6 +17,10 @@ export function ReplayHud({ model, actions }: { model: ReplayModel; actions: UiA
   const ended = model.phase === 'ended';
   const phase = model.phase === 'scout' ? 'Scout' : 'Assault';
   const names = useContext(Names);
+  const pct =
+    model.destructible > 0
+      ? Math.min(100, Math.round((model.destroyed / model.destructible) * 100))
+      : 0;
   return (
     <>
       <section class="panel raid replay" aria-label="Replay of a raid" data-testid="replay">
@@ -27,10 +32,23 @@ export function ReplayHud({ model, actions }: { model: ReplayModel; actions: UiA
           {ended ? 'Raid over' : `${phase} ${clock(model.secondsLeft)}`}
         </div>
         <div class="progress">
-          <span data-testid="replay-destroyed">
-            {model.destroyed} of {model.destructible} destroyed
+          <span class="replay-progress-copy">
+            <span data-testid="replay-destroyed">
+              {model.destroyed} of {model.destructible} destroyed
+            </span>{' '}
+            <span class="replay-pct tabular" data-testid="replay-pct">
+              ({pct}%)
+            </span>
           </span>
           <Sigils earned={model.sigils} />
+        </div>
+        <div
+          class={`raid-meter${pct >= 100 ? ' ruin' : pct >= 50 ? ' breached' : ''}`}
+          aria-hidden="true"
+          title={`${pct}% destruction — 50% earns Breach`}
+        >
+          <span class="raid-meter-fill" style={{ width: `${pct}%` }} />
+          <span class="breach-mark" />
         </div>
         <Loot loot={model.loot} />
         {model.startTick !== undefined &&
@@ -84,7 +102,10 @@ export function ReplayHud({ model, actions }: { model: ReplayModel; actions: UiA
 
       {ended ? (
         <section class="panel result" data-testid="replay-result" aria-label="How the raid ended">
+          <CornerFiligree variant="ceremony" />
+          <span class="result-kicker">Raid Replay</span>
           <h2>{model.endReason === null ? 'Raid over' : END_TITLES[model.endReason]}</h2>
+          <BrassCrest className="result-crest" />
           <div class="earned">
             <Sigils earned={model.sigils} />
           </div>
@@ -94,7 +115,7 @@ export function ReplayHud({ model, actions }: { model: ReplayModel; actions: UiA
               : `Sigils earned: ${model.sigils.map((sigil) => SIGIL_NAMES[sigil]).join(', ')}.`}
           </p>
           <p class="dim">
-            {model.destroyed} of {model.destructible} structures destroyed.
+            {model.destroyed} of {model.destructible} structures destroyed ({pct}%).
           </p>
           <div class="row">
             <button

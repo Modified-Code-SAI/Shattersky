@@ -522,7 +522,12 @@ export class EffectDirector {
           const hx = _at.x;
           const hz = _at.z;
           flash(this.#particles, hx, size.height * 0.65, hz, 4.8, STARHEART_GOLD, 6, 0.36);
+          this.#lookup.flashLight?.(hx, size.height * 0.85, hz, STARHEART_GOLD, 7.2, 22, 0.55);
           this.#ring(hx, hz, 6.2, STARHEART_GOLD, 0.55);
+          this.#later.push({
+            wait: 0.16,
+            show: () => this.#ring(hx, hz, 8.6, 0x7be6ff, 0.65),
+          });
           this.#later.push({
             wait: 0.09,
             show: () => this.#ring(hx, hz, 4.8, 0xa8e6ff, 0.45),
@@ -753,12 +758,47 @@ export class EffectDirector {
         const sy = ship.y + FLARE_HEIGHT;
         const sz = ship.z;
         flash(this.#particles, sx, sy, sz, 5.4, GOLD, 5.5, 0.38);
+        this.#lookup.flashLight?.(sx, sy, sz, GOLD, 5.2, 16, 0.42);
         this.#sparks(sx, sy, sz, busy ? 12 : 26, GOLD, 7.5, 0.17);
         this.#later.push({
           wait: 0.14,
           show: () => this.#sparks(sx, sy + 0.6, sz, busy ? 6 : 14, 0xffffff, 5.2, 0.12),
         });
+        this.#later.push({
+          wait: 0.24,
+          show: () => this.#sparks(sx, sy + 1.1, sz, busy ? 5 : 12, 0x7ee6ff, 6.0, 0.13),
+        });
         this.#jolt(sx, sz, 0.22);
+        break;
+      }
+      case 'raidEnded': {
+        // Choreographed 3D Victory Starfire Fireworks Cascade on 1-3 Sigil victories.
+        if (event.sigils.length === 0) break;
+        const ship = this.#lookup.ship?.(_ship) ?? null;
+        const cx = ship !== null ? ship.x : 22;
+        const cy = ship !== null ? ship.y + FLARE_HEIGHT + 1.4 : 11.5;
+        const cz = ship !== null ? ship.z : 22;
+        const totalRuin = event.sigils.length >= 3 || event.reason === 'ruin';
+        const burstCount = this.#reducedMotion ? 1 : totalRuin ? 5 : 3;
+        const palette = [GOLD, 0x7ee6ff, 0xffe494, 0x7bf0a8, 0xd89eff];
+        for (let i = 0; i < burstCount; i += 1) {
+          const wait = i * 0.28;
+          const angle = i * 2.09 + 0.35;
+          const spread = i === 0 ? 0 : totalRuin ? 4.8 : 3.2;
+          const bx = cx + Math.cos(angle) * spread;
+          const by = cy + (i % 2 === 0 ? 1.8 : 3.1);
+          const bz = cz + Math.sin(angle) * spread;
+          const col = palette[i % palette.length] ?? GOLD;
+          this.#later.push({
+            wait,
+            show: () => {
+              this.#emitFlash(bx, by, bz, totalRuin ? 4.8 : 3.4, col, 4.6, 0.38);
+              this.#emitFlashLight(bx, by, bz, col, 18, 18, 0.45);
+              this.#sparks(bx, by, bz, busy ? 10 : totalRuin ? 26 : 18, col, 7.2, 0.15);
+              this.#sparks(bx, by, bz, busy ? 5 : 12, 0xffffff, 4.6, 0.11);
+            },
+          });
+        }
         break;
       }
       case 'trapSprung': {
@@ -1183,8 +1223,15 @@ export class EffectDirector {
         const radius = 3.8;
         this.#refraction?.triggerPerfectWard(x, z, radius);
         this.#ring(x, z, radius * 1.2, REFRACTION_COLOURS.brassGold, 0.5);
+        this.#later.push({
+          wait: 0.09,
+          show: () => this.#ring(x, z, radius * 0.72, 0xffffff, 0.34),
+        });
         this.#emitFlash(x, 1.2, z, 2.8, REFRACTION_COLOURS.brassHighlight, 5.0, 0.28);
         this.#sparks(x, 0.8, z, busy ? 8 : 16, REFRACTION_COLOURS.brassGold, 5.4, 0.14);
+        if (!busy) {
+          motes(this.#particles, x, z, 1.35, 10, REFRACTION_COLOURS.brassHighlight, 1.8);
+        }
         this.#emitFlashLight(x, 1.8, z, REFRACTION_COLOURS.brassGold, 28, 16, 0.48);
         this.#emitJolt(x, z, 0.44);
         break;
@@ -1213,9 +1260,19 @@ export class EffectDirector {
             wait: 0.12,
             show: () => this.#ring(x, z, reach * 0.82, palette.accent, 0.52),
           });
+          if (event.phase === 3) {
+            this.#later.push({
+              wait: 0.24,
+              show: () => {
+                this.#ring(x, z, reach * 1.12, 0xffffff, 0.58);
+                this.#emitFlash(x, 2.6, z, reach * 0.55, GOLD, 6.2, 0.3);
+              },
+            });
+          }
           if (!busy) {
             dustCrown(this.#particles, x, z, 1.4, reach * 1.5, 16, DUST);
             this.#sparks(x, 1.8, z, 22, palette.accent, 7.0, 0.18);
+            motes(this.#particles, x, z, 2.2, event.phase === 3 ? 18 : 12, palette.primary, 2.6);
           }
           this.#emitFlashLight(x, 2.8, z, palette.primary, 38, 26, 0.78);
           this.#emitJolt(x, z, event.phase === 3 ? 0.88 : 0.58);
@@ -1385,7 +1442,7 @@ export class EffectDirector {
     if (!shown) this.#ring(aim.x, aim.z, 3.2, colour, 0.6);
   }
 
-  /** A comet striking the ground: a flash, a ring racing outward, and a crown of dust. */
+  /** A comet striking the ground: a flash, concentric rings racing outward, motes, and a crown of dust. */
   #impact(x: number, z: number, radius: number, colour: number): void {
     const particles = this.#particles;
     particles.light({
@@ -1399,8 +1456,13 @@ export class EffectDirector {
       bright: 5,
     });
     this.#ring(x, z, radius * 1.9, colour, 0.5);
+    this.#later.push({
+      wait: 0.08,
+      show: () => this.#ring(x, z, radius * 1.18, GOLD, 0.36),
+    });
     dustCrown(particles, x, z, 0.4, 3.6, 12, DUST);
     this.#sparks(x, 0.3, z, 14, 0xffc890, 5.5, 0.14);
+    motes(particles, x, z, radius * 0.5, 6, colour, 0.95);
     this.#jolt(x, z, 0.45);
   }
 

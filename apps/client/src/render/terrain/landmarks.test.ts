@@ -14,6 +14,7 @@ import {
   BiomeLandmarks,
   LANDMARK_MIN_BEYOND,
   buildBiomeLandmarkGeometries,
+  landmarkLightPools,
   planLandmarks,
 } from './landmarks.ts';
 import { scatterShoulders } from './woods-shape.ts';
@@ -245,6 +246,23 @@ describe('buildBiomeLandmarkGeometries and BiomeLandmarks', () => {
       const resolved = factionHeraldryForBiome(biome);
       expect(resolved.faction.id).toBe(expected?.id);
       expect(resolved.hex).toBe(Number.parseInt((expected?.heraldryHex ?? '#000000').slice(1), 16));
+    }
+  });
+
+  it('produces biome-tinted elevated practical light pools for every outer-shoulder landmark', () => {
+    const shape = sampleIsland(2);
+    const scatter = scatterShoulders(shape);
+    const anchors = planLandmarks(shape, scatter);
+    for (const biome of BIOME_IDS) {
+      const pools = landmarkLightPools(biome, anchors);
+      expect(pools).toHaveLength(anchors.length);
+      for (let i = 0; i < pools.length; i++) {
+        expect(pools[i]?.x).toBe(anchors[i]?.x);
+        expect(pools[i]?.z).toBe(anchors[i]?.z);
+        expect(pools[i]?.y).toBeGreaterThan(anchors[i]!.y);
+        expect(pools[i]?.radius).toBeGreaterThan(2);
+        expect(pools[i]?.strength).toBeGreaterThan(0.15);
+      }
     }
   });
 });

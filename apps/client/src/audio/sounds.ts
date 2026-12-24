@@ -2387,6 +2387,65 @@ const SOUND_LIST = {
     vary: 0.02,
     priority: 2,
   },
+  /** Astrolabe Vault chest unseal: brass lock clack + rising gilded bell arpeggio. */
+  chestOpen: {
+    make: (r) =>
+      mix(r, 1.15, [
+        click(r, 2400, 331).gain(0.62),
+        [thump(r, 110, 58, 0.08).gain(0.58), 0.02],
+        [whoosh(r, 0.36, 900, 3200, 332, 1.6).swell(0.04, 0.24).gain(0.42), 0.06],
+        [chime(r, [62, 69, 74, 78, 86], 0.062, 0.34, bell).gain(0.86), 0.1],
+      ]),
+    level: 0.56,
+    gap: 0.25,
+    vary: 0.02,
+    deferred: true,
+    priority: 1,
+  },
+  /** Legendary Sky-Relic drop fanfare: deep sub bloom + shimmering major-9th choir & bells. */
+  legendaryDrop: {
+    make: (r) =>
+      mix(r, 1.9, [
+        subPunch(r, 84, 42, 0.26).gain(0.74),
+        [whoosh(r, 0.48, 700, 4200, 335, 1.5).swell(0.05, 0.32).gain(0.45), 0.04],
+        [chime(r, [62, 69, 74, 78, 81, 86, 90], 0.068, 0.48, bell).gain(0.88), 0.08],
+        [choir(r, [62, 69, 74, 78], 1.35).gain(0.44), 0.14],
+        [ping(r, n(98), 0.36).gain(0.42), 0.52],
+      ]),
+    level: 0.68,
+    gap: 0.4,
+    vary: 0.01,
+    deferred: true,
+    priority: 1,
+  },
+  /** War-Forge rank upgrade: bright blacksmith anvil strike + rising harmonic fifth ring. */
+  forgeUpgrade: {
+    make: (r) =>
+      mix(r, 0.85, [
+        click(r, 4200, 338).gain(0.7),
+        bell(r, n(74), 0.22, 1.65).gain(0.82),
+        [bell(r, n(81), 0.3, 1.75).gain(0.88), 0.09],
+        [ping(r, n(86), 0.28).gain(0.54), 0.18],
+      ]),
+    level: 0.48,
+    gap: 0.16,
+    vary: 0.03,
+    deferred: true,
+    priority: 2,
+  },
+  /** Story cutscene parchment & brass page-turn cadence tick. */
+  dialogueTick: {
+    make: (r) =>
+      mix(r, 0.14, [
+        click(r, 1850, 341).gain(0.55),
+        [bell(r, n(76), 0.11, 1.35).gain(0.72), 0.008],
+      ]),
+    level: 0.22,
+    gap: 0.06,
+    vary: 0.05,
+    deferred: true,
+    priority: 3,
+  },
 } as const satisfies Record<string, SoundDef>;
 
 export type SoundName = keyof typeof SOUND_LIST;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_DATA, indexGameData } from '@shattersky/data';
-import { createSim } from '@shattersky/sim';
+import { createSim, isFootprintWalkableInTopology } from '@shattersky/sim';
 import { BIOME_IDS } from '../render/biomes.ts';
 import {
   CAMPAIGN_MISSIONS,
@@ -14,7 +14,9 @@ import {
   recordMissionStars,
   totalCampaignStars,
 } from './campaign.ts';
+import { emptyChronicle } from './chronicle.ts';
 import { campaignScenario } from './scenarios.ts';
+import { storyMetaForMission } from './story.ts';
 
 const DATA = indexGameData(GAME_DATA);
 
@@ -66,13 +68,31 @@ describe('Sky-Conquest campaign', () => {
     expect(isMissionUnlocked('sc-1', progress)).toBe(true);
   });
 
-  it('generates valid deterministic simulation layouts with real mutators and DefenseBot AI', () => {
+  it('generates valid deterministic simulation layouts with real mutators, topologies, and DefenseBot AI', () => {
+    const sizeTiles = DATA.data.rules.island.sizeTiles;
+    const seenTopologies = new Set<string>();
     for (const mission of CAMPAIGN_MISSIONS) {
-      const layout = buildCampaignLayout(mission, DATA);
+      const topology = storyMetaForMission(mission.id).topology;
+      seenTopologies.add(topology);
+      const layout = buildCampaignLayout(mission, DATA, topology);
       expect(layout.length, mission.id).toBeGreaterThan(5);
       expect(layout.some((s) => s.type === 'starheart')).toBe(true);
+      for (const piece of layout) {
+        const def = DATA.structure(piece.type);
+        expect(def).toBeDefined();
+        if (def === undefined) continue;
+        const size =
+          piece.facing % 2 === 1
+            ? { w: def.footprint.h, h: def.footprint.w }
+            : { w: def.footprint.w, h: def.footprint.h };
+        expect(
+          isFootprintWalkableInTopology(topology, sizeTiles, piece.tile, size),
+          `${mission.id} ${piece.type} at (${piece.tile.tx},${piece.tile.ty}) on ${topology}`,
+        ).toBe(true);
+      }
 
       const scenario = campaignScenario(mission, DATA);
+      expect(scenario.setup.islandTopology).toBe(topology);
       const sim = createSim(scenario.setup, GAME_DATA);
       expect(sim.world.raids).toHaveLength(1);
       expect([...(sim.world.mutators ?? [])].sort()).toEqual([...mission.mutatorIds].sort());
@@ -80,6 +100,30 @@ describe('Sky-Conquest campaign', () => {
         expect(scenario.bots?.length).toBe(1);
       }
     }
+    expect([...seenTopologies].sort()).toEqual([
+      'craterRim',
+      'plateau',
+      'terracedOverlook',
+      'twinBridge',
+    ]);
+  });
+
+  it('grants bonus heavy/siege reinforcements on Boss Fortresses with Heart of the Citadel (art_bastion)', () => {
+    const boss = CAMPAIGN_MISSIONS.find((m) => m.id === 'hm-3');
+    expect(boss).toBeDefined();
+    if (boss === undefined) return;
+    const chronicle = {
+      ...emptyChronicle(),
+      talents: { art_bastion: 2 },
+    };
+    const scenario = campaignScenario(boss, DATA, 'orrinVale', { chronicle });
+    const sim = createSim(scenario.setup, GAME_DATA);
+    expect(sim.world.raids).toHaveLength(1);
+    const squads = scenario.setup.players[0]?.squads ?? [];
+    const baseTotal = boss.squads.reduce((sum, s) => sum + s.count, 0);
+    const boostedTotal = squads.reduce((sum, s) => sum + s.count, 0);
+    expect(squads.some((s) => s.unitType === 'colossus')).toBe(true);
+    expect(boostedTotal).toBe(baseTotal + 2);
   });
 
   it('sanitizes untrusted campaign save blobs cleanly', () => {

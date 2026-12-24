@@ -20,6 +20,16 @@ export interface PrestigeBadge {
   readonly label: string;
 }
 
+export interface PedestalAuraSpec {
+  /** Escalating visual mastery tier: 0 = Initiate, 1 = Veteran (5+), 2 = Gilded (8+), 3 = Starforged (10). */
+  readonly tier: 0 | 1 | 2 | 3;
+  readonly haloVisible: boolean;
+  readonly haloColor: string | null;
+  readonly haloSpinSpeed: number;
+  readonly rimIntensity: number;
+  readonly inlayOpacity: number;
+}
+
 const ORRIN_GLB_CLIPS: Readonly<Record<ShowcaseSlot, ShowcasePoseSpec>> = {
   0: { clip: 'boulder_hurl', atMs: 900, loop: false },
   1: { clip: 'ground_slam', atMs: 700, loop: false },
@@ -90,6 +100,50 @@ export function prestigeBadgeForRank(rank: number): PrestigeBadge | null {
   if (rank >= 10) return { tier: 2, label: 'Starforged' };
   if (rank >= 8) return { tier: 1, label: 'Gilded' };
   return null;
+}
+
+/**
+ * Dynamic pedestal halo, plinth inlay glow, and rim-light brilliance scaling by Paragon Mastery Rank.
+ */
+export function pedestalAuraForRank(rank: number): PedestalAuraSpec {
+  if (rank >= 10) {
+    return {
+      tier: 3,
+      haloVisible: true,
+      haloColor: '#e8b4ff',
+      haloSpinSpeed: 0.85,
+      rimIntensity: 2.9,
+      inlayOpacity: 0.46,
+    };
+  }
+  if (rank >= 8) {
+    return {
+      tier: 2,
+      haloVisible: true,
+      haloColor: '#f4cd78',
+      haloSpinSpeed: 0.55,
+      rimIntensity: 2.6,
+      inlayOpacity: 0.36,
+    };
+  }
+  if (rank >= 5) {
+    return {
+      tier: 1,
+      haloVisible: true,
+      haloColor: '#7dd3fc',
+      haloSpinSpeed: 0.35,
+      rimIntensity: 2.4,
+      inlayOpacity: 0.28,
+    };
+  }
+  return {
+    tier: 0,
+    haloVisible: false,
+    haloColor: null,
+    haloSpinSpeed: 0,
+    rimIntensity: 2.3,
+    inlayOpacity: 0.22,
+  };
 }
 
 /**

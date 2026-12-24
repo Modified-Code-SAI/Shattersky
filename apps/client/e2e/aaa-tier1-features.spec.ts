@@ -275,6 +275,8 @@ test('Combat Telemetry and Cinematic Effects settings default on and persist acr
     })
     .toEqual({ combatNumbers: false, cinematicEffects: false });
 
+  await expect(page.getByTestId('backend')).toBeAttached();
+  await page.waitForLoadState('networkidle');
   await page.reload();
   await page.getByTestId('menu-settings').click();
   await expect(page.getByTestId('setting-combatNumbers')).not.toBeChecked();
@@ -289,6 +291,8 @@ test('Combat Telemetry and Cinematic Effects settings default on and persist acr
     })
     .toEqual({ combatNumbers: true, cinematicEffects: true });
 
+  await expect(page.getByTestId('backend')).toBeAttached();
+  await page.waitForLoadState('networkidle');
   await page.reload();
   await page.getByTestId('menu-settings').click();
   await expect(page.getByTestId('setting-combatNumbers')).toBeChecked();

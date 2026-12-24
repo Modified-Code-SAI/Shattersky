@@ -80,4 +80,22 @@ describe('Sunbeams', () => {
 
     sunbeams.dispose();
   });
+
+  it('builds striated cathedral beam material nodes and switches biomes cleanly', () => {
+    const atmosphere = new Atmosphere();
+    atmosphere.sunDirection.value.set(0.4, 0.72, 0.56).normalize();
+    const sunbeams = new Sunbeams(atmosphere);
+    const material = sunbeams.mesh.material as MeshBasicNodeMaterial;
+
+    expect(material.colorNode).toBeTruthy();
+    expect(material.opacityNode).toBeTruthy();
+
+    for (const biome of ['highmeadow', 'suncrest', 'frostspire', 'stormpeak'] as const) {
+      sunbeams.setBiome(biome);
+      sunbeams.update(22, 22, 22, true);
+      expect(sunbeams.mesh.visible).toBe(true);
+    }
+
+    sunbeams.dispose();
+  });
 });

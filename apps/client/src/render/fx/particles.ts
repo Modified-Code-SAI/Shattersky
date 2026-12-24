@@ -465,14 +465,14 @@ export class Particles {
     }
 
     const fromMiddle = length(corner);
-    const soft = smoothstep(1, 0, fromMiddle);
+    const soft = smoothstep(0, 1, fromMiddle).oneMinus();
     const dot = soft.mul(soft);
     // A ring is a fine line of light with a soft glow trailing inside it. It is
     // brightest at nine tenths of its size. The line is about as wide on the
     // ground whatever the ring's size, so a wide ring is not a fat one.
     const fine = clamp(float(RING_LINE).div(max(place.w, 0.01)), 0.08, 0.4);
     const trail = smoothstep(float(0.9).sub(fine), 0.9, fromMiddle);
-    const outside = smoothstep(min(float(0.9).add(fine.mul(0.5)), 1), 0.9, fromMiddle);
+    const outside = smoothstep(0.9, min(float(0.9).add(fine.mul(0.5)), 1), fromMiddle).oneMinus();
     const ring = trail.mul(trail).mul(trail).mul(outside);
     let alpha: Node<'float'> = mix(dot, ring, shape.y);
 

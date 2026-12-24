@@ -174,9 +174,12 @@ export function markMaterial(kind: MarkShape, time: UniformNode<'float', number>
       const share = p.x.div(max(shape.x, 0.01)).clamp(0, 1);
       // Bands of wind travel out from the point and fade as they go.
       const gust = pow(
-        sin(p.x.mul(1.6).sub(time.mul(3.2)))
-          .mul(0.5)
-          .add(0.5),
+        max(
+          sin(p.x.mul(1.6).sub(time.mul(3.2)))
+            .mul(0.5)
+            .add(0.5),
+          1e-5,
+        ),
         float(6),
       )
         .mul(look.y)
@@ -244,7 +247,7 @@ export interface GhostMaterial {
 export function ghostMaterial(time: UniformNode<'float', number>): GhostMaterial {
   const colour = uniform(new Color(1, 1, 1));
   const facing = abs(dot(normalView, positionViewDirection));
-  const outline = pow(facing.oneMinus(), float(2.2));
+  const outline = pow(max(facing.oneMinus(), 1e-5), float(2.2));
   const height: FloatNode = positionWorld.y;
   const climb = fract(height.mul(0.55).sub(time.mul(0.45)));
   const band = smoothstep(0.86, 0.97, climb)

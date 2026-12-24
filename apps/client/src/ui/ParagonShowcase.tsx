@@ -67,10 +67,12 @@ import { CornerFiligree } from './Filigree.tsx';
 import { portraitOf } from './portraits.ts';
 import {
   applyOrbitDrag,
+  pedestalAuraForRank,
   prestigeBadgeForRank,
   shouldUse3dShowcase,
   showcaseAriaLabel,
   showcaseClipFor,
+  type PedestalAuraSpec,
   type ShowcaseSlot,
 } from './showcase-helpers.ts';
 
@@ -138,6 +140,8 @@ interface PedestalParts {
   readonly geometries: readonly BufferGeometry[];
   readonly materials: readonly Material[];
   readonly inlayMaterial: MeshBasicNodeMaterial;
+  readonly haloMesh: Mesh;
+  readonly haloMaterial: MeshBasicNodeMaterial;
 }
 
 function buildPedestal(accentHex: string): PedestalParts {
@@ -170,6 +174,16 @@ function buildPedestal(accentHex: string): PedestalParts {
   geometries.push(rimGeom);
   materials.push(rimMat);
 
+  // 4 cardinal gilded finial studs framing the obsidian sky-plinth rim.
+  const studGeom = new CylinderGeometry(0.05, 0.075, 0.14, 6);
+  geometries.push(studGeom);
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI * 2;
+    const stud = new Mesh(studGeom, rimMat);
+    stud.position.set(Math.cos(angle) * 0.96, 0.05, Math.sin(angle) * 0.96);
+    group.add(stud);
+  }
+
   const inlayGeom = new CylinderGeometry(0.72, 0.72, 0.02, 24);
   const inlayMat = new MeshBasicNodeMaterial({
     color: new Color(accentHex),
@@ -182,7 +196,29 @@ function buildPedestal(accentHex: string): PedestalParts {
   geometries.push(inlayGeom);
   materials.push(inlayMat);
 
-  return { group, geometries, materials, inlayMaterial: inlayMat };
+  // Elevated Prestige Astrolabe Halo Ring activated at Veteran/Gilded/Starforged Mastery Ranks.
+  const haloGeom = new TorusGeometry(1.1, 0.022, 8, 40);
+  const haloMat = new MeshBasicNodeMaterial({
+    color: new Color('#f4cd78'),
+    transparent: true,
+    opacity: 0.78,
+  });
+  const haloMesh = new Mesh(haloGeom, haloMat);
+  haloMesh.rotation.x = Math.PI / 2 + 0.14;
+  haloMesh.position.y = 0.16;
+  haloMesh.visible = false;
+  group.add(haloMesh);
+  geometries.push(haloGeom);
+  materials.push(haloMat);
+
+  return {
+    group,
+    geometries,
+    materials,
+    inlayMaterial: inlayMat,
+    haloMesh,
+    haloMaterial: haloMat,
+  };
 }
 
 const PARAGON_GLBS: Readonly<Record<ParagonId, { readonly path: string; readonly pbr: boolean }>> =
@@ -223,6 +259,7 @@ interface ShowcaseRuntime {
   activeAction: AnimationAction | null;
   isGlb: boolean;
   activeParagon: ParagonId;
+  aura: PedestalAuraSpec;
   hoveredSlot: ShowcaseSlot | null;
   spinning: boolean;
   yaw: number;
@@ -357,8 +394,16 @@ async function loadHeroIntoStage(
   const token = ++rt.loadToken;
   rt.activeParagon = paragon;
   const theme = PARAGON_THEMES[paragon];
+  const aura = pedestalAuraForRank(rank);
+  rt.aura = aura;
   rt.rimLight.color.set(theme.accent);
+  rt.rimLight.intensity = aura.rimIntensity;
   rt.pedestal.inlayMaterial.color.set(theme.accent);
+  rt.pedestal.inlayMaterial.opacity = aura.inlayOpacity;
+  rt.pedestal.haloMesh.visible = aura.haloVisible;
+  if (aura.haloColor !== null) {
+    rt.pedestal.haloMaterial.color.set(aura.haloColor);
+  }
 
   // Show procedural stand-in immediately while GLB streams so the pedestal is never empty.
   mountProceduralHero(rt, paragon, height, rank, rigHex);
@@ -461,6 +506,7 @@ export function ParagonShowcase({
   quality: QualityName;
 }) {
   const [webglFailed, setWebglFailed] = useState(false);
+  const [ready3d, setReady3d] = useState(false);
   const [spinning, setSpinning] = useState<boolean>(() => !prefersReducedMotion());
   const [hoveredSlot, setHoveredSlot] = useState<ShowcaseSlot | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -582,6 +628,7 @@ export function ParagonShowcase({
           activeAction: null,
           isGlb: false,
           activeParagon: paragon,
+          aura: pedestalAuraForRank(summary.rank),
           hoveredSlot,
           spinning,
           yaw: -0.35,
@@ -594,11 +641,12 @@ export function ParagonShowcase({
           disposed: false,
         };
         stageRef.current = runtime;
-
-        await loadHeroIntoStage(runtime, paragon, height, summary.rank, equippedSkin.rigHex);
+        // Kick off GLB stream non-blockingly so the procedural hero paints on frame 1 immediately.
+        void loadHeroIntoStage(runtime, paragon, height, summary.rank, equippedSkin.rigHex);
         if (cancelled || runtime.disposed) return;
 
         let lastTime = performance.now();
+        let painted = false;
         const tick = (now: number): void => {
           if (runtime === null || runtime.disposed) return;
           const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
@@ -618,6 +666,19 @@ export function ParagonShowcase({
           }
           runtime.turntable.rotation.y = runtime.yaw;
           runtime.turntable.position.y = runtime.spinning ? Math.sin(now * 0.0018) * 0.035 : 0;
+
+          // Animate Prestige Mastery Astrolabe Halo Ring and hover ability power-flare.
+          const flare = runtime.hoveredSlot !== null ? 1 : 0;
+          runtime.rimLight.intensity = runtime.aura.rimIntensity + flare * 0.85;
+          runtime.pedestal.inlayMaterial.opacity = Math.min(
+            0.72,
+            runtime.aura.inlayOpacity + flare * 0.18 + Math.sin(now * 0.0028) * 0.04,
+          );
+          if (runtime.pedestal.haloMesh.visible) {
+            runtime.pedestal.haloMesh.rotation.z +=
+              dt * (runtime.aura.haloSpinSpeed + flare * 0.45);
+            runtime.pedestal.haloMesh.position.y = 0.16 + Math.sin(now * 0.0024) * 0.04;
+          }
 
           if (runtime.isGlb && runtime.mixer !== null) {
             runtime.mixer.update(dt);
@@ -648,6 +709,10 @@ export function ParagonShowcase({
           }
 
           void runtime.renderer.render(runtime.scene, runtime.camera);
+          if (!painted && !cancelled) {
+            painted = true;
+            setReady3d(true);
+          }
           runtime.rafId = window.requestAnimationFrame(tick);
         };
         runtime.rafId = window.requestAnimationFrame(tick);
@@ -708,12 +773,15 @@ export function ParagonShowcase({
     use3d ? '3d' : 'portrait',
   );
 
+  const aura = pedestalAuraForRank(summary.rank);
+
   return (
     <div
-      class={`paragon-showcase${hoveredSlot !== null ? ' power-flare' : ''}${dragging ? ' dragging' : ''}`}
+      class={`paragon-showcase prestige-aura-${aura.tier}${hoveredSlot !== null ? ' power-flare' : ''}${dragging ? ' dragging' : ''}`}
       data-testid="paragon-showcase"
       data-paragon={paragon}
       data-mode={use3d ? '3d' : 'portrait'}
+      data-prestige-aura={aura.tier}
       aria-label={ariaLabel}
       style={{
         '--paragon-accent': theme.accent,
@@ -786,13 +854,27 @@ export function ParagonShowcase({
           aria-hidden="true"
         />
         {use3d ? (
-          <canvas
-            ref={canvasRef}
-            class="showcase-canvas"
-            width={240}
-            height={148}
-            aria-label={ariaLabel}
-          />
+          <>
+            {!ready3d && portraitUrl !== null ? (
+              <div class="showcase-portrait-pedestal">
+                <img
+                  src={portraitUrl}
+                  alt=""
+                  width="192"
+                  height="192"
+                  draggable={false}
+                  class="showcase-portrait-img"
+                />
+              </div>
+            ) : null}
+            <canvas
+              ref={canvasRef}
+              class="showcase-canvas"
+              width={240}
+              height={148}
+              aria-label={ariaLabel}
+            />
+          </>
         ) : (
           <div class="showcase-portrait-pedestal">
             {portraitUrl !== null ? (

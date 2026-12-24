@@ -26,6 +26,7 @@ import {
   positionViewDirection,
   positionWorld,
   pow,
+  sin,
   smoothstep,
   texture,
   transformNormalByViewMatrix,
@@ -109,10 +110,14 @@ export class Island {
     textures: IslandTextures,
     detail: IslandDetail = ISLAND_DETAIL.full,
     sharedRockMaterial?: MeshStandardNodeMaterial,
+    atmosphere?: Atmosphere,
   ) {
     this.group.name = 'island';
     this.#ownsRockMaterial = sharedRockMaterial === undefined;
-    this.#ground = new Mesh(buildTopGeometry(shape, detail), this.#groundMaterial(shape, textures));
+    this.#ground = new Mesh(
+      buildTopGeometry(shape, detail),
+      this.#groundMaterial(shape, textures, atmosphere),
+    );
     this.#ground.name = 'island ground';
     this.#ground.receiveShadow = true;
     // The play ground throws its shadow onto the shoulders below it.
@@ -138,7 +143,11 @@ export class Island {
     if (this.#ownsRockMaterial) (this.#rock.material as MeshStandardNodeMaterial).dispose();
   }
 
-  #groundMaterial(shape: IslandShape, { layers, noise }: IslandTextures): MeshStandardNodeMaterial {
+  #groundMaterial(
+    shape: IslandShape,
+    { layers, noise }: IslandTextures,
+    atmosphere?: Atmosphere,
+  ): MeshStandardNodeMaterial {
     const material = new MeshStandardNodeMaterial();
     const xz: Vec2Node = positionWorld.xz;
     const centre = uniform(new Vector2(shape.centreX, shape.centreZ));
@@ -170,12 +179,40 @@ export class Island {
     const sand = wash(PALETTE_UNIFORMS.sand, patch.b, clump.g);
     const stone = wash(PALETTE_UNIFORMS.stone, patch.g, clump.b);
 
+    // Subtle sunlit cobblestone Sanctuary plaza beneath the Starheart + worn radial stone tracks
+    // break up meadow flatness and ground the central fortress organically into the island.
+    const plazaDist = fromCentre.add(patch.b.sub(0.5).mul(0.85));
+    const plazaRing = smoothstep(3.4, 5.4, plazaDist).oneMinus().mul(meadow);
+    const cobbleCell = xz.mul(1.65).fract().sub(0.5).abs();
+    const cobbleMortar = smoothstep(0.36, 0.48, max(cobbleCell.x, cobbleCell.y));
+    const cobbleHeight = cobbleMortar.oneMinus().mul(0.75).add(speckle.r.mul(0.25));
+    const mossInCracks = smoothstep(
+      0.18,
+      0.62,
+      plazaDist.div(5.6).add(cobbleHeight.oneMinus().mul(0.55)),
+    );
+    const plazaStone = mix(stone.mul(0.96), stone.mul(0.74), cobbleMortar);
+    const plazaColour = mix(plazaStone, green.mul(0.92), mossInCracks.mul(0.42));
+
+    // Four cardinal cobblestone pilgrimage paths radiating subtly toward the landing ring.
+    const rel = xz.sub(centre);
+    const axisBand = smoothstep(0.45, 1.55, abs(rel.x).min(abs(rel.y))).oneMinus();
+    const pathSpan = smoothstep(3.8, 5.2, fromCentre).mul(
+      smoothstep(13.5, 17.2, fromCentre).oneMinus(),
+    );
+    const pathMask = axisBand
+      .mul(pathSpan)
+      .mul(smoothstep(0.34, 0.72, patch.g.add(speckle.r.mul(0.35))))
+      .mul(0.36);
+
     // The landing ring: drier grass, with sandy earth showing through in
     // places and a few flat pale stones. It is still a meadow, as green to
     // the rim as the painting is.
     let ringColour: Vec3Node = mix(sand, green, tufts.mul(0.94));
     ringColour = mix(ringColour, stone, stony.mul(0.3));
     let colour: Vec3Node = mix(green, earth, bareSoil.mul(0.7));
+    colour = mix(colour, plazaColour, plazaRing.mul(0.72));
+    colour = mix(colour, mix(stone, earth, 0.45), pathMask);
     colour = mix(colour, ringColour, ring);
     colour = mix(colour, stone, coast.mul(0.85));
 
@@ -203,23 +240,40 @@ export class Island {
     // The faintest tooth of real grass, so the paint is not perfectly smooth up close.
     colour = colour.mul(grain(layers, 'grass', xz, 0.14));
 
-    // The build grid: thin pale lines on tile edges, inside the build area
-    // only. A line is kept about a pixel wide however far off it is, and the
-    // grid fades away where the tiles grow too small to tell apart. It is
-    // brightest round the building in hand, and faint further off.
+    // Suncrest Mesa: wind-carved oblique sandstone dune ripples across open canyon ground.
+    const duneCoord = xz.x.mul(1.15).add(xz.y.mul(0.55)).add(patch.b.mul(3.4));
+    const duneWave = sin(duneCoord).mul(0.5).add(0.5);
+    const duneBand = smoothstep(0.28, 0.86, duneWave)
+      .mul(plazaRing.oneMinus())
+      .mul(coast.oneMinus())
+      .mul(PALETTE_UNIFORMS.desertSheen);
+    colour = colour.mul(mix(float(1.0), float(1.13), duneBand.mul(0.65)));
+
+    // Gentle drifting cloud-shadow dapples sweeping across the sky-island meadow so
+    // sunlight shifts organically over time without interfering with combat silhouettes.
+    if (atmosphere !== undefined) {
+      const cloudDrift = vec2(atmosphere.wind.x, atmosphere.wind.y).mul(atmosphere.time).mul(0.018);
+      const dapple = texture(noise, xz.mul(0.016).sub(cloudDrift));
+      const cloudShadow = smoothstep(0.46, 0.78, dapple.r.mul(0.65).add(dapple.g.mul(0.35)));
+      const sunUp = smoothstep(0.06, 0.28, atmosphere.sunDirection.y);
+      colour = colour.mul(mix(float(1.02), float(0.86), cloudShadow.mul(sunUp)));
+    }
+
+    // The build grid: refined gilded architectural guidelines, whisper-soft across
+    // the meadow so painterly grass breathes, and focused crisply around the active piece.
     const toEdge = xz.fract().sub(0.5).abs().oneMinus().sub(0.5);
     const pixel = max(fwidth(xz), vec2(0.0005, 0.0005));
-    const width = max(pixel.mul(1.1), vec2(0.022, 0.022));
+    const width = max(pixel.mul(0.95), vec2(0.016, 0.016));
     const lines = vec2(1, 1).sub(smoothstep(width.sub(pixel), width.add(pixel), toEdge));
-    const tooSmall = smoothstep(0.2, 0.45, max(pixel.x, pixel.y)).oneMinus();
+    const tooSmall = smoothstep(0.22, 0.48, max(pixel.x, pixel.y)).oneMinus();
     const focus = this.gridFocus;
-    const near = smoothstep(1.5, 7.5, length(xz.sub(focus.xy))).oneMinus();
-    // Close up a faint line is enough; further off it needs more weight to be seen.
-    const far = smoothstep(0.03, 0.15, max(pixel.x, pixel.y));
-    const strength = mix(mix(float(0.28), float(0.5), far), float(0.9), near.mul(focus.z));
+    const near = smoothstep(1.2, 6.8, length(xz.sub(focus.xy))).oneMinus();
+    const far = smoothstep(0.03, 0.16, max(pixel.x, pixel.y));
+    const baseStrength = mix(float(0.11), float(0.19), far);
+    const strength = mix(baseStrength, float(0.72), near.mul(focus.z));
     const line = max(lines.x, lines.y).mul(tooSmall).mul(strength);
     const grid = line.mul(this.gridOpacity).mul(meadow);
-    colour = mix(colour, vec3(1.0, 0.97, 0.86), grid.mul(0.55));
+    colour = mix(colour, vec3(0.98, 0.86, 0.56), grid.mul(0.46));
 
     material.colorNode = colour;
     // Biome micro-roughness: damp lush meadow hollows read slightly smoother (0.84)
@@ -239,9 +293,48 @@ export class Island {
     material.normalNode = transformNormalByViewMatrix(facing, cameraViewMatrix);
     // A soft light on the ring and a crisp inner-border shimmer while the player chooses where to land.
     const ringEdge = ring.mul(ring.oneMinus()).mul(4);
-    material.emissiveNode = vec3(1.0, 0.86, 0.5)
+    let groundEmissive: Vec3Node = vec3(1.0, 0.86, 0.5)
       .mul(ring.mul(0.24).add(ringEdge.mul(0.22)).mul(this.ringGlow))
       .add(vec3(1.0, 0.95, 0.8).mul(grid.mul(0.16)));
+
+    // Biome micro-surface detail (0 extra draw calls):
+    // 1. Frostspire: delicate sunlit diamond-dust ice crystal glints across snowfields.
+    const glintTime = atmosphere !== undefined ? atmosphere.time.mul(0.55) : float(0);
+    const glintSample = texture(noise, xz.mul(0.83).add(vec2(glintTime.mul(0.02), 0)));
+    const snowSparkle = pow(
+      max(smoothstep(0.72, 0.98, glintSample.r.mul(glintSample.g).mul(1.38)), 1e-5),
+      float(3.0),
+    )
+      .mul(grassy)
+      .mul(PALETTE_UNIFORMS.snowCap);
+    groundEmissive = groundEmissive.add(vec3(0.84, 0.95, 1.0).mul(snowSparkle).mul(0.55));
+
+    // 2. Stormpeak: faint glowing volcanic ember fissures peeking through obsidian bare earth & rim rock.
+    const fissureNoise = texture(noise, xz.mul(0.14)).b;
+    const groundFissure = smoothstep(0.0, 0.055, abs(fissureNoise.sub(0.5)))
+      .oneMinus()
+      .mul(max(bareSoil, coast.mul(0.85)))
+      .mul(PALETTE_UNIFORMS.calderaGlow);
+    const emberBeat =
+      atmosphere !== undefined
+        ? sin(atmosphere.time.mul(1.7).add(xz.x.mul(0.25)))
+            .mul(0.22)
+            .add(0.82)
+        : float(0.85);
+    groundEmissive = groundEmissive.add(
+      vec3(1.15, 0.32, 0.06).mul(groundFissure).mul(emberBeat).mul(0.58),
+    );
+
+    // 3. Suncrest: warm gilded quartz/mica desert glints catching afternoon sunlight across sand & mesa stone.
+    const suncrestMica = pow(
+      max(smoothstep(0.74, 0.99, glintSample.b.mul(glintSample.a).mul(1.36)), 1e-5),
+      float(3.2),
+    )
+      .mul(coast.oneMinus())
+      .mul(PALETTE_UNIFORMS.desertSheen);
+    groundEmissive = groundEmissive.add(vec3(1.0, 0.84, 0.48).mul(suncrestMica).mul(0.46));
+
+    material.emissiveNode = groundEmissive;
     return material;
   }
 }
@@ -282,6 +375,23 @@ export function createRockMaterial(
   colour = colour.mul(mix(float(1), float(0.74), smoothstep(0.25, 0.9, facing.y)));
   // Creases hold dirt and shadow.
   colour = mix(colour, PALETTE_UNIFORMS.crease, crease.mul(0.7));
+  // Painterly horizontal sedimentary strata carved into steep floating cliff walls
+  // (0 extra draw calls; gives geological scale and layered hand-painted depth).
+  const cliffFace = smoothstep(0.18, 0.72, facing.y).oneMinus();
+  const strataWave = sin(world.y.mul(1.75).add(drift.r.mul(3.1)).add(dab.g.mul(0.9)))
+    .mul(0.5)
+    .add(0.5);
+  const strataBand = smoothstep(0.28, 0.76, strataWave);
+  const strataEdge = smoothstep(0.42, 0.56, strataWave).mul(
+    smoothstep(0.56, 0.72, strataWave).oneMinus(),
+  );
+  colour = colour.mul(
+    mix(
+      float(1),
+      mix(float(0.89), float(1.07), strataBand).sub(strataEdge.mul(0.08)),
+      cliffFace.mul(0.75),
+    ),
+  );
   // The underside sits in its own shade and cools toward the tip.
   colour = colour.mul(mix(vec3(1), vec3(0.66, 0.72, 0.82), smoothstep(0.1, 0.9, depth)));
 
@@ -304,6 +414,45 @@ export function createRockMaterial(
   material.aoNode = mix(float(1), float(0.55), crease);
   const viewNormal: Vec3Node = normalize(transformNormalByViewMatrix(facing, cameraViewMatrix));
   material.normalNode = viewNormal;
+
+  // Glowing Aether & Magma cliff ley-line veins threaded through steep island rock crevices
+  // (0 extra draw calls; reveals the Starheart energy holding the island aloft).
+  const veinNoise = texture(noise, world.xz.mul(0.082).add(vec2(world.y.mul(0.065), 0))).r;
+  const veinBand = smoothstep(0.0, 0.085, abs(veinNoise.sub(0.5))).oneMinus();
+  const steepCliff = smoothstep(0.12, 0.65, facing.y).oneMinus();
+  const belowRim = smoothstep(0.06, 0.42, depth);
+  const veinMask = veinBand.mul(steepCliff).mul(belowRim).mul(mossy.oneMinus());
+  const veinPulse =
+    atmosphere !== undefined
+      ? sin(atmosphere.time.mul(1.8).add(world.x.mul(0.22)).add(world.z.mul(0.17)))
+          .mul(0.24)
+          .add(0.86)
+      : float(0.9);
+  const veinStrength = mix(float(0.52), float(1.45), PALETTE_UNIFORMS.calderaGlow);
+  let rockGlow: Vec3Node = PALETTE_UNIFORMS.veinColour
+    .mul(veinMask)
+    .mul(veinPulse)
+    .mul(veinStrength);
+
+  // Sub-Island Starheart Gravity-Core Underglow: soft biome-tinted aether/caldera radiance
+  // pulsing through the tapering subterranean underside spires holding each island aloft (0 extra draw calls).
+  const coreDepth: FloatNode = smoothstep(0.42, 0.92, depth);
+  const coreRibs: FloatNode = smoothstep(0.28, 0.78, drift.b.mul(0.6).add(dab.a.mul(0.4)));
+  const corePulse: FloatNode =
+    atmosphere !== undefined
+      ? sin(atmosphere.time.mul(1.35).add(depth.mul(5.2)))
+          .mul(0.22)
+          .add(0.88)
+      : float(0.9);
+  const coreStrength: FloatNode = mix(float(0.58), float(1.25), PALETTE_UNIFORMS.calderaGlow);
+  rockGlow = rockGlow.add(
+    PALETTE_UNIFORMS.veinColour
+      .mul(coreDepth)
+      .mul(coreRibs.mul(0.65).add(0.35))
+      .mul(corePulse)
+      .mul(coreStrength),
+  );
+
   if (atmosphere !== undefined && !simplified) {
     // Soft biome-aware Fresnel rim sheen along upward-facing cliff lips so islands pop against the cloud sea.
     const cliffFresnel: FloatNode = pow(
@@ -314,11 +463,10 @@ export function createRockMaterial(
       smoothstep(0.05, 0.55, depth).oneMinus(),
     );
     const rimTint: Vec3Node = mix(atmosphere.horizon.rgb, atmosphere.sunColour.rgb, 0.35);
-    material.emissiveNode = rimTint
-      .mul(cliffFresnel)
-      .mul(lipMask)
-      .mul(atmosphere.skyLight)
-      .mul(0.22);
+    rockGlow = rockGlow.add(
+      rimTint.mul(cliffFresnel).mul(lipMask).mul(atmosphere.skyLight).mul(0.22),
+    );
   }
+  material.emissiveNode = rockGlow;
   return material;
 }

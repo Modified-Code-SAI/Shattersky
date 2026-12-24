@@ -33,12 +33,16 @@ export function CampaignMap({
   biome,
   missions,
   progress,
+  heroicStars,
+  mythicStars,
   selectedId,
   onSelect,
 }: {
   biome: BiomeProfile;
   missions: readonly CampaignMission[];
   progress: CampaignProgress;
+  heroicStars?: Readonly<Record<string, number>>;
+  mythicStars?: Readonly<Record<string, number>>;
   selectedId: string;
   onSelect: (missionId: string) => void;
 }) {
@@ -146,14 +150,23 @@ export function CampaignMap({
       <div class="campaign-map-nodes" role="group" aria-label={`${biome.name} islands`}>
         {layout.nodes.map((node) => {
           const selected = node.mission.id === selectedId;
+          const mythic = (mythicStars?.[node.mission.id] ?? 0) > 0;
+          const heroic = (heroicStars?.[node.mission.id] ?? 0) > 0;
+          const masteryClass = mythic ? ' tier-mythic' : heroic ? ' tier-heroic' : '';
           return (
             <button
               key={node.mission.id}
               type="button"
-              class={`campaign-node status-${node.status}${node.mission.isBoss ? ' boss' : ''}${selected ? ' selected' : ''}`}
+              class={`campaign-node status-${node.status}${node.mission.isBoss ? ' boss' : ''}${masteryClass}${selected ? ' selected' : ''}`}
               style={{ left: `${node.xPct}%`, top: `${node.yPct}%` }}
               aria-pressed={selected}
-              aria-label={node.ariaLabel}
+              aria-label={
+                mythic
+                  ? `${node.ariaLabel} (Mythic Mastered)`
+                  : heroic
+                    ? `${node.ariaLabel} (Heroic Mastered)`
+                    : node.ariaLabel
+              }
               onClick={() => onSelect(node.mission.id)}
               data-testid={`campaign-node-${node.mission.id}`}
             >
@@ -163,6 +176,15 @@ export function CampaignMap({
                 ) : (
                   <span class="campaign-node-num">{node.mission.index}</span>
                 )}
+                {mythic ? (
+                  <span class="campaign-node-mastery mythic" title="Mythic Cleared">
+                    ✦
+                  </span>
+                ) : heroic ? (
+                  <span class="campaign-node-mastery heroic" title="Heroic Cleared">
+                    ◆
+                  </span>
+                ) : null}
               </span>
               <span class="campaign-node-stars" aria-hidden="true">
                 {STAR_SLOTS.map((slot) => (

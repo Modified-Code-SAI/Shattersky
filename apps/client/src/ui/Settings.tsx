@@ -224,7 +224,13 @@ export const SettingsPanel = memo(function SettingsPanel({
 }) {
   const values = model.values;
   const [confirmReset, setConfirmReset] = useState(false);
+  const [testedAudio, setTestedAudio] = useState(false);
   const confirmResetRef = useRef(false);
+  useEffect(() => {
+    if (!testedAudio) return;
+    const timer = window.setTimeout(() => setTestedAudio(false), 1400);
+    return () => window.clearTimeout(timer);
+  }, [testedAudio]);
   useEffect(() => {
     confirmResetRef.current = confirmReset;
     if (!confirmReset) return;
@@ -274,6 +280,26 @@ export const SettingsPanel = memo(function SettingsPanel({
           actions={actions}
         />
         <Toggle name="muted" label="Mute all sound" values={values} actions={actions} />
+        {actions.testAudioCue !== undefined ? (
+          <div class="settings-audio-test">
+            <button
+              type="button"
+              class="quiet"
+              disabled={values.muted}
+              onClick={() => {
+                actions.testAudioCue?.();
+                setTestedAudio(true);
+              }}
+              data-testid="setting-test-audio"
+            >
+              {values.muted
+                ? 'Audio muted — unmute to test'
+                : testedAudio
+                  ? '♪ Chime played'
+                  : '♪ Test Sound & Effects'}
+            </button>
+          </div>
+        ) : null}
         <Toggle
           name="subtitles"
           label="Show the words of voice lines"

@@ -5,6 +5,8 @@
  * state of its own, so what is on screen is always what the game last said.
  */
 import { useRef, useState } from 'preact/hooks';
+import { CAMPAIGN_MISSIONS, isMissionUnlocked } from '../game/campaign.ts';
+import { emptyChronicle } from '../game/chronicle.ts';
 import { PARAGON_THEMES } from '../game/paragons.ts';
 import { AccountPanel } from './Account.tsx';
 import type { UiActions } from './actions.ts';
@@ -36,8 +38,11 @@ import { portraitOf } from './portraits.ts';
 import { RaidHud } from './RaidHud.tsx';
 import { ReplayHud } from './ReplayHud.tsx';
 import { SettingsPanel } from './Settings.tsx';
+import { StoryDialogue } from './StoryDialogue.tsx';
 import { TeamComms } from './TeamComms.tsx';
 import { TopBar } from './TopBar.tsx';
+import { VaultModal } from './VaultModal.tsx';
+import { WarForgeModal } from './WarForgeModal.tsx';
 import {
   BountyStreakPill,
   SpectatorBanner,
@@ -247,6 +252,17 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
           model={model.raid}
           guided={model.guide?.next?.unit ?? null}
           mission={model.activeMission}
+          chronicle={model.chronicle ?? emptyChronicle()}
+          receipt={model.lastRaidReceipt ?? null}
+          comboChain={model.comboChain ?? null}
+          liveObjectives={model.liveObjectives}
+          nextMissionId={(() => {
+            if (model.activeMission === null) return null;
+            const next = CAMPAIGN_MISSIONS.find((m) => m.index === model.activeMission!.index + 1);
+            return next !== undefined && isMissionUnlocked(next.id, model.campaign)
+              ? next.id
+              : null;
+          })()}
           actions={actions}
         />
       )}
@@ -255,6 +271,10 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
           model={model.build}
           guided={model.guide?.next?.piece ?? null}
           guidedUnit={model.guide?.next?.unit ?? null}
+          bossMonumentsCount={
+            ['hm-3', 'sc-3', 'fs-3', 'sp-3'].filter((id) => (model.campaign.stars[id] ?? 0) > 0)
+              .length
+          }
           actions={actions}
         />
       )}
@@ -333,6 +353,7 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
           account={model.account}
           campaign={model.campaign}
           mastery={model.mastery}
+          chronicle={model.chronicle ?? emptyChronicle()}
           expeditionBestStage={model.expeditionBestStage}
           software={model.software}
           quality={model.settings.values.quality}
@@ -340,7 +361,13 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         />
       ) : null}
       {model.matchOver !== null && model.panel === null ? (
-        <MatchOver model={model.matchOver} live={model.live} actions={actions} />
+        <MatchOver
+          model={model.matchOver}
+          live={model.live}
+          chronicle={model.chronicle ?? emptyChronicle()}
+          receipt={model.lastMatchReceipt ?? null}
+          actions={actions}
+        />
       ) : null}
       {model.panel === 'pause' ? (
         <PauseMenu
@@ -358,11 +385,53 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
         <CodexPanel
           selectedParagon={model.settings.values.paragon}
           mastery={model.mastery}
+          campaign={model.campaign}
+          chronicle={model.chronicle ?? emptyChronicle()}
           actions={actions}
         />
       ) : null}
       {model.panel === 'campaign' ? (
-        <CampaignModal progress={model.campaign} actions={actions} />
+        <CampaignModal
+          progress={model.campaign}
+          chronicle={model.chronicle ?? emptyChronicle()}
+          mastery={model.mastery}
+          selectedParagon={model.settings.values.paragon}
+          actions={actions}
+        />
+      ) : null}
+      {model.panel === 'warforge' ? (
+        <WarForgeModal
+          chronicle={model.chronicle ?? emptyChronicle()}
+          mastery={model.mastery}
+          selectedParagon={model.settings.values.paragon}
+          actions={actions}
+        />
+      ) : null}
+      {model.panel === 'vault' ? (
+        <VaultModal
+          chronicle={model.chronicle ?? emptyChronicle()}
+          campaign={model.campaign}
+          reveal={model.vaultReveal ?? null}
+          actions={actions}
+        />
+      ) : null}
+      {model.activeStoryScene !== undefined && model.activeStoryScene !== null ? (
+        <StoryDialogue
+          scene={model.activeStoryScene}
+          onComplete={() => actions.dismissStoryScene?.()}
+          onTickSound={() => actions.playDialogueTick?.()}
+        />
+      ) : null}
+      {model.rewardToast !== undefined && model.rewardToast !== null ? (
+        <div class="panel reward-toast" role="status" aria-live="polite" data-testid="reward-toast">
+          <span class="reward-toast-glyph" aria-hidden="true">
+            ✦
+          </span>
+          <div class="reward-toast-copy">
+            <strong>{model.rewardToast.title}</strong>
+            <small>{model.rewardToast.detail}</small>
+          </div>
+        </div>
       ) : null}
       {model.panel === 'community' ? (
         <CommunityModal
@@ -378,11 +447,21 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
       ) : null}
       {model.panel === 'credits' ? <CreditsPanel actions={actions} /> : null}
       {model.panel === 'legal' ? <LegalModal onClose={() => actions.closePanel()} /> : null}
-      {model.panel === 'account' ? <AccountPanel model={model.account} actions={actions} /> : null}
+      {model.panel === 'account' ? (
+        <AccountPanel
+          model={model.account}
+          chronicle={model.chronicle ?? emptyChronicle()}
+          campaign={model.campaign}
+          mastery={model.mastery}
+          actions={actions}
+        />
+      ) : null}
       {model.panel === 'online' ? (
         <OnlinePanel
           model={model.online}
           matchMinutes={model.settings.values.matchMinutes}
+          chronicle={model.chronicle ?? emptyChronicle()}
+          mastery={model.mastery}
           actions={actions}
         />
       ) : null}

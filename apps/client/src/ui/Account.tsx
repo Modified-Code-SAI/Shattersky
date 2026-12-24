@@ -3,12 +3,35 @@
  * their stronghold is kept, and their record.
  */
 import { useEffect, useState } from 'preact/hooks';
+import { EXPEDITION_RELICS, GAME_DATA } from '@shattersky/data';
 import type { AccountModel } from '../account/account.ts';
 import { RECORD_KEYS, type WardenRecord } from '../account/record.ts';
 import { NAME_MAX } from '../account/save.ts';
+import {
+  MAX_CAMPAIGN_STARS,
+  bossesDefeated,
+  emptyCampaignProgress,
+  totalCampaignStars,
+  type CampaignProgress,
+} from '../game/campaign.ts';
+import {
+  emptyChronicle,
+  wardenLevelSummary,
+  wardenPowerScore,
+  type WardenChronicle,
+} from '../game/chronicle.ts';
+import {
+  emptyMasteryProgress,
+  masterySummaryFor,
+  totalMasteryRank,
+  type MasteryProgress,
+} from '../game/mastery.ts';
+import { PARAGON_IDS } from '../game/paragons.ts';
 import type { UiActions } from './actions.ts';
+import { Bar } from './Bar.tsx';
 import { amount } from './format.ts';
 import { Modal } from './Menus.tsx';
+import { Portrait } from './Portrait.tsx';
 
 const RECORD_LABELS: Record<keyof WardenRecord, string> = {
   matches: 'Matches played',
@@ -45,8 +68,33 @@ function takeName(field: HTMLInputElement, actions: UiActions): void {
   field.value = actions.renameWarden(field.value);
 }
 
-export function AccountPanel({ model, actions }: { model: AccountModel; actions: UiActions }) {
+export function AccountPanel({
+  model,
+  chronicle = emptyChronicle(),
+  campaign = emptyCampaignProgress(),
+  mastery = emptyMasteryProgress(),
+  actions,
+}: {
+  model: AccountModel;
+  chronicle?: WardenChronicle;
+  campaign?: CampaignProgress;
+  mastery?: MasteryProgress;
+  actions: UiActions;
+}) {
   const signedIn = model.signedIn;
+  const levelInfo = wardenLevelSummary(chronicle.xp);
+  const stars = totalCampaignStars(campaign);
+  const bosses = bossesDefeated(campaign);
+  const relicsOwned = Object.keys(chronicle.ownedRelics).length;
+  const heroicClears =
+    Object.values(chronicle.heroicStars).filter((s) => s > 0).length +
+    Object.values(chronicle.mythicStars).filter((s) => s > 0).length;
+  const topParagonRank = Math.max(
+    1,
+    ...PARAGON_IDS.map((id) => masterySummaryFor(mastery, id).rank),
+  );
+  const fleetPower = wardenPowerScore(chronicle, topParagonRank);
+  const combinedMastery = totalMasteryRank(mastery);
   return (
     <Modal title="Your Warden" testid="account" onClose={() => actions.closePanel()}>
       <div class="account">
@@ -134,6 +182,190 @@ export function AccountPanel({ model, actions }: { model: AccountModel; actions:
             </dl>
           </>
         )}
+
+        <section
+          class="chronicle-ledger"
+          aria-label="Warden Chronicle & Conquest Ledger"
+          data-testid="warden-chronicle-ledger"
+        >
+          <div class="ledger-head">
+            <div>
+              <h3>
+                Warden Chronicle · Lv. {levelInfo.level} ({levelInfo.title})
+              </h3>
+              <p class="dim small">
+                Fleet Power <strong>{amount(fleetPower)}</strong> · {amount(chronicle.crowns)} ☀
+                Starfire · {amount(chronicle.dust)} ✧ Dust ·{' '}
+                {chronicle.keys.ironwood + chronicle.keys.gilded + chronicle.keys.mythic} Vault Keys
+              </p>
+            </div>
+            <div class="ledger-links">
+              <button
+                type="button"
+                class="quiet"
+                onClick={() => actions.openPanel('campaign')}
+                data-testid="ledger-to-campaign"
+              >
+                Campaign
+              </button>
+              <button
+                type="button"
+                class="quiet"
+                onClick={() => actions.openPanel('warforge')}
+                data-testid="ledger-to-forge"
+              >
+                War-Forge
+              </button>
+              <button
+                type="button"
+                class="quiet"
+                onClick={() => actions.openPanel('vault')}
+                data-testid="ledger-to-vault"
+              >
+                Vault
+              </button>
+            </div>
+          </div>
+          <div class="warden-xp-track">
+            <Bar share={levelInfo.progress} />
+          </div>
+          <dl class="record ledger-stats">
+            <div>
+              <dt>Campaign Sigils</dt>
+              <dd>
+                {stars} / {MAX_CAMPAIGN_STARS} ★
+              </dd>
+            </div>
+            <div>
+              <dt>Boss Fortresses</dt>
+              <dd>{bosses} / 4</dd>
+            </div>
+            <div>
+              <dt>Bonus Objectives</dt>
+              <dd>{chronicle.objectivesDone.length} / 60</dd>
+            </div>
+            <div>
+              <dt>Sky-Relics Owned</dt>
+              <dd>
+                {relicsOwned} / {EXPEDITION_RELICS.length}
+              </dd>
+            </div>
+            <div>
+              <dt>Best Combo Chain</dt>
+              <dd>{chronicle.stats.bestComboChain}×</dd>
+            </div>
+            <div>
+              <dt>Vault Chests Opened</dt>
+              <dd>{amount(chronicle.chestsOpened)}</dd>
+            </div>
+            <div>
+              <dt>Heroic / Mythic Clears</dt>
+              <dd>{heroicClears}</dd>
+            </div>
+            <div>
+              <dt>War-Forge Ranks</dt>
+              <dd>{chronicle.totalForgeUpgrades}</dd>
+            </div>
+          </dl>
+          <div class="ledger-boss-seals" data-testid="ledger-boss-seals">
+            {(() => {
+              const totalHeroic = Object.values(chronicle.heroicStars).reduce((s, n) => s + n, 0);
+              const totalMythic = Object.values(chronicle.mythicStars).reduce((s, n) => s + n, 0);
+              const bossSeals = [
+                {
+                  id: 'hm-3',
+                  bossId: 'verdantWarden',
+                  name: 'Sylvaron',
+                  act: 'Act I',
+                  accent: '#6ec47c',
+                },
+                {
+                  id: 'sc-3',
+                  bossId: 'solarWyrm',
+                  name: 'Ignis-Vael',
+                  act: 'Act II',
+                  accent: '#f59e0b',
+                },
+                {
+                  id: 'fs-3',
+                  bossId: 'glacialSovereign',
+                  name: 'Borealis Rex',
+                  act: 'Act III',
+                  accent: '#7dd3fc',
+                },
+                {
+                  id: 'sp-3',
+                  bossId: 'tempestLeviathan',
+                  name: 'Valkyra-Thane',
+                  act: 'Act IV',
+                  accent: '#c084fc',
+                },
+              ] as const;
+              return (
+                <>
+                  <div class="ledger-roster-head">
+                    <span class="small">
+                      <strong>Boss Titan Seals &amp; Saga Mastery</strong>
+                    </span>
+                    <span class="dim small tabular">
+                      {stars}/60 ★ · {totalHeroic}/60 ◆ · {totalMythic}/60 ✦
+                    </span>
+                  </div>
+                  <div class="boss-seal-grid">
+                    {bossSeals.map((seal) => {
+                      const earned = campaign.stars[seal.id] ?? 0;
+                      const slain = earned > 0;
+                      return (
+                        <div
+                          key={seal.id}
+                          class={`boss-seal-chip${slain ? ' vanquished' : ''}`}
+                          style={{ '--seal-accent': seal.accent }}
+                        >
+                          <span class="boss-seal-crest" aria-hidden="true">
+                            <Portrait id={seal.bossId} />
+                          </span>
+                          <span class="boss-seal-meta">
+                            <strong>{seal.name}</strong>
+                            <small>
+                              {slain
+                                ? `${seal.act} · ${'★'.repeat(earned)}`
+                                : `${seal.act} · Sealed`}
+                            </small>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+          <div class="ledger-paragon-roster" data-testid="ledger-paragon-roster">
+            <div class="ledger-roster-head">
+              <span class="small">
+                <strong>Paragon Mastery Roster</strong>
+              </span>
+              <span class="dim small">Total Rank {combinedMastery} / 40</span>
+            </div>
+            <div class="ledger-paragon-grid">
+              {PARAGON_IDS.map((id) => {
+                const def = GAME_DATA.paragons.find((p) => p.id === id);
+                const sum = masterySummaryFor(mastery, id);
+                return (
+                  <div key={id} class="ledger-paragon-chip">
+                    <Portrait id={id} />
+                    <span class="ledger-paragon-meta">
+                      <strong>{def?.name ?? id}</strong>
+                      <small>
+                        R{sum.rank} · {sum.title}
+                      </small>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
 
         <h3>Your record</h3>
         <dl class="record" data-testid="account-record">

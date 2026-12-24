@@ -9,7 +9,13 @@
  */
 import type { DataIndex } from '@shattersky/data';
 import { computeIslandSynergies } from '@shattersky/sim';
-import { sanitiseBlueprint, type Blueprint } from '../game/blueprint.ts';
+import {
+  citadelDefenseSummary,
+  sanitiseBlueprint,
+  type Blueprint,
+  type CitadelDefenseSummary,
+} from '../game/blueprint.ts';
+import { MAX_CAMPAIGN_STARS } from '../game/campaign.ts';
 import { buildPresetLayout, type PresetId } from '../game/presets.ts';
 import { isBiomeId, type BiomeId } from '../render/biomes.ts';
 import { moderatePublicText } from '../game/profanity.ts';
@@ -154,7 +160,7 @@ export function sanitiseLeaderboardEntry(
   return {
     uid,
     name,
-    campaignStars: safeCount(from.campaignStars, 36),
+    campaignStars: safeCount(from.campaignStars, MAX_CAMPAIGN_STARS),
     masteryRank: Math.max(4, Math.min(40, safeCount(from.masteryRank, 40) || 4)),
     wins: safeCount(from.wins),
     renown: safeCount(from.renown),
@@ -247,7 +253,7 @@ export const SHOWCASE_LEADERBOARD: readonly LeaderboardEntry[] = [
   {
     uid: 'showcase-dax',
     name: 'Dax Obsidian',
-    campaignStars: 36,
+    campaignStars: 58,
     masteryRank: 34,
     wins: 41,
     renown: 218,
@@ -258,7 +264,7 @@ export const SHOWCASE_LEADERBOARD: readonly LeaderboardEntry[] = [
   {
     uid: 'showcase-freya',
     name: 'Freya Rime',
-    campaignStars: 32,
+    campaignStars: 49,
     masteryRank: 29,
     wins: 28,
     renown: 164,
@@ -269,7 +275,7 @@ export const SHOWCASE_LEADERBOARD: readonly LeaderboardEntry[] = [
   {
     uid: 'showcase-kaelen',
     name: 'Kaelen Dune',
-    campaignStars: 26,
+    campaignStars: 38,
     masteryRank: 24,
     wins: 19,
     renown: 121,
@@ -280,7 +286,7 @@ export const SHOWCASE_LEADERBOARD: readonly LeaderboardEntry[] = [
   {
     uid: 'showcase-lyra',
     name: 'High-Warden Lyra',
-    campaignStars: 19,
+    campaignStars: 26,
     masteryRank: 18,
     wins: 14,
     renown: 88,
@@ -291,7 +297,7 @@ export const SHOWCASE_LEADERBOARD: readonly LeaderboardEntry[] = [
   {
     uid: 'showcase-rowan',
     name: 'Rowan Gale',
-    campaignStars: 11,
+    campaignStars: 14,
     masteryRank: 12,
     wins: 7,
     renown: 44,
@@ -367,4 +373,59 @@ export function filterStrongholds(
 ): SharedStronghold[] {
   if (biome === 'all') return [...list];
   return list.filter((entry) => entry.biome === biome);
+}
+
+export type StrongholdSortMode = 'featured' | 'defense' | 'tier';
+
+/** Computes the live Citadel Defense Rating & Grade for a shared stronghold layout. */
+export function strongholdDefenseSummary(
+  fortress: Pick<SharedStronghold, 'layout' | 'tier' | 'synergyCount'>,
+  data: DataIndex,
+): CitadelDefenseSummary {
+  const counts = new Map<string, number>();
+  for (const piece of fortress.layout) {
+    const category = data.structure(piece.type)?.category;
+    if (category === undefined) continue;
+    counts.set(category, (counts.get(category) ?? 0) + 1);
+  }
+  const pieces = Array.from(counts.entries()).map(([category, owned]) => ({ category, owned }));
+  return citadelDefenseSummary(pieces, fortress.tier, fortress.synergyCount);
+}
+
+/** Filters & sorts Community Strongholds by biome, title/owner search, and defense/tier rank. */
+export function queryStrongholds(
+  list: readonly SharedStronghold[],
+  data: DataIndex,
+  options: {
+    readonly biome: BiomeId | 'all';
+    readonly query: string;
+    readonly sort: StrongholdSortMode;
+  },
+): SharedStronghold[] {
+  const needle = options.query.trim().toLowerCase();
+  const filtered = filterStrongholds(list, options.biome).filter((entry) => {
+    if (needle === '') return true;
+    return (
+      entry.title.toLowerCase().includes(needle) || entry.ownerName.toLowerCase().includes(needle)
+    );
+  });
+  if (options.sort === 'featured') return filtered;
+  if (options.sort === 'tier') {
+    return [...filtered].sort(
+      (a, b) =>
+        b.tier - a.tier ||
+        b.synergyCount - a.synergyCount ||
+        b.layout.length - a.layout.length ||
+        a.title.localeCompare(b.title),
+    );
+  }
+  const ratings = new Map<string, number>(
+    filtered.map((item) => [item.id, strongholdDefenseSummary(item, data).rating]),
+  );
+  return [...filtered].sort(
+    (a, b) =>
+      (ratings.get(b.id) ?? 0) - (ratings.get(a.id) ?? 0) ||
+      b.tier - a.tier ||
+      a.title.localeCompare(b.title),
+  );
 }

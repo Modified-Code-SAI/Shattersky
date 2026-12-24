@@ -65,6 +65,8 @@ import {
   Group,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
+  InstancedInterleavedBuffer,
+  InterleavedBufferAttribute,
   Mesh,
   MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
@@ -80,6 +82,7 @@ import { PHANTOM } from '../fx/zone-looks.ts';
 import { LAYER_FINE, LAYER_SHADOW, LAYER_SOLID } from '../layers.ts';
 import { clothColour, TEAM_COLOURS } from '../materials/surface.ts';
 import type { Atmosphere } from '../sky/atmosphere.ts';
+import { PALETTE_UNIFORMS } from '../terrain/palette.ts';
 import { createFlyerBankState, stepFlyerBanking, type FlyerBankState } from './flight.ts';
 import { gaitFor, leapRate, type GaitChoice } from './gait.ts';
 import {
@@ -164,6 +167,13 @@ const HOME_FASTEST = 3.5;
 const HOME_GIVE_UP = 6;
 
 const TEAM_RGB = TEAM_COLOURS.map((hex) => clothColour(hex));
+/**
+ * Floats per troop instance packed into a single interleaved GPU buffer
+ * (troopPlace: 4, troopAnim: 4, troopLook: 4, troopTilt: 2, padding: 2 = 64 bytes).
+ * Keeping all four per-instance attributes in one vertex buffer keeps the total
+ * vertex buffer count well within the WebGPU guaranteed limit of 8.
+ */
+const TROOP_INSTANCE_STRIDE = 16;
 
 /** Turns a soldier part of the way toward a heading. `share` of 1 or more turns it all the way. */
 function turnToward(actor: Actor, wanted: number, share: number): void {
@@ -281,10 +291,11 @@ class Kind {
   readonly #shadowMaterial: MeshBasicNodeMaterial;
   readonly #shadowShape: BufferGeometry;
   #capacity = 0;
-  #place!: InstancedBufferAttribute;
-  #anim!: InstancedBufferAttribute;
-  #look!: InstancedBufferAttribute;
-  #tilt!: InstancedBufferAttribute;
+  #instanceBuffer!: InstancedInterleavedBuffer;
+  #place!: InterleavedBufferAttribute;
+  #anim!: InterleavedBufferAttribute;
+  #look!: InterleavedBufferAttribute;
+  #tilt!: InterleavedBufferAttribute;
 
   /** Whether the skeleton was made here, or belongs to the model library. */
   readonly #ownsRig: boolean;
@@ -405,10 +416,7 @@ class Kind {
     // A phantom casts no shadow.
     this.shadow.visible = this.count > 0 && !this.spectral;
     if (this.count === 0) return;
-    this.#place.needsUpdate = true;
-    this.#anim.needsUpdate = true;
-    this.#look.needsUpdate = true;
-    this.#tilt.needsUpdate = true;
+    this.#instanceBuffer.needsUpdate = true;
   }
 
   /**
@@ -426,10 +434,7 @@ class Kind {
     (this.shadow.geometry as InstancedBufferGeometry).instanceCount = 1;
     this.mesh.visible = true;
     this.shadow.visible = !this.spectral;
-    this.#place.needsUpdate = true;
-    this.#anim.needsUpdate = true;
-    this.#look.needsUpdate = true;
-    this.#tilt.needsUpdate = true;
+    this.#instanceBuffer.needsUpdate = true;
   }
 
   dispose(): void {
@@ -457,21 +462,15 @@ class Kind {
       geometry.setAttribute(name, part);
     }
     geometry.setIndex(shape.getIndex());
-    const make = (
-      old: InstancedBufferAttribute | undefined,
-      width: number,
-    ): InstancedBufferAttribute => {
-      const values = new Float32Array(capacity * width);
-      if (old !== undefined) values.set(old.array);
-      const made = new InstancedBufferAttribute(values, width);
-      made.setUsage(DynamicDrawUsage);
-      return made;
-    };
-    const grown = this.#capacity > 0;
-    this.#place = make(grown ? this.#place : undefined, 4);
-    this.#anim = make(grown ? this.#anim : undefined, 4);
-    this.#look = make(grown ? this.#look : undefined, 4);
-    this.#tilt = make(grown ? this.#tilt : undefined, 2);
+    const values = new Float32Array(capacity * TROOP_INSTANCE_STRIDE);
+    if (this.#capacity > 0) values.set(this.#instanceBuffer.array);
+    const interleaved = new InstancedInterleavedBuffer(values, TROOP_INSTANCE_STRIDE);
+    interleaved.setUsage(DynamicDrawUsage);
+    this.#instanceBuffer = interleaved;
+    this.#place = new InterleavedBufferAttribute(interleaved, 4, 0);
+    this.#anim = new InterleavedBufferAttribute(interleaved, 4, 4);
+    this.#look = new InterleavedBufferAttribute(interleaved, 4, 8);
+    this.#tilt = new InterleavedBufferAttribute(interleaved, 2, 12);
     // The boxes that cast the shadows read the very same numbers for each soldier.
     const boxes = new InstancedBufferGeometry();
     boxes.setAttribute('position', this.#shadowShape.getAttribute('position'));
@@ -647,9 +646,22 @@ function troopMaterial(
   material.metalnessNode = paint.z;
 
   let emissive = tint.mul(paint.y).mul(atmosphere.glow).mul(1.6);
+  // Biome-adaptive ground-bounce light (0 extra draw calls): integrates troops, flyers, and
+  // Paragons physically with volcanic magma, glacial snowfields, and sun-baked desert sand.
+  const underBias = smoothstep(-0.35, 0.35, worldNormal.y).oneMinus();
+  const biomeBounce = vec3(1.05, 0.34, 0.08)
+    .mul(PALETTE_UNIFORMS.calderaGlow)
+    .mul(0.24)
+    .add(vec3(0.68, 0.86, 1.0).mul(PALETTE_UNIFORMS.snowCap).mul(0.16))
+    .add(vec3(0.96, 0.76, 0.44).mul(PALETTE_UNIFORMS.desertSheen).mul(0.15))
+    .mul(underBias);
+  emissive = emissive.add(biomeBounce);
   if (!simplified) {
     // Crisp Fresnel rim light separates troop silhouettes cleanly against grass and stone.
-    const fresnel = pow(abs(dot(viewNormal, positionViewDirection)).oneMinus(), float(2.8));
+    const fresnel = pow(
+      max(abs(dot(viewNormal, positionViewDirection)).oneMinus(), 1e-5),
+      float(2.8),
+    );
     const upBias = smoothstep(-0.2, 0.7, worldNormal.y).mul(0.65).add(0.35);
     const rim = mix(atmosphere.horizon.rgb, atmosphere.sunColour.rgb, 0.35)
       .mul(fresnel)
@@ -688,7 +700,10 @@ function phantomMaterial(rig: Rig, atmosphere: Atmosphere): MeshStandardNodeMate
   // How far up the soldier a point is, from its rest shape: 0 at the feet, 1 at the head.
   const up = varying(positionGeometry.y.div(uniform(rig.height)));
   // Brightest where it turns away from the eye: its outline.
-  const rim = pow(abs(dot(normalize(facing), positionViewDirection)).oneMinus(), float(2.2));
+  const rim = pow(
+    max(abs(dot(normalize(facing), positionViewDirection)).oneMinus(), 1e-5),
+    float(2.2),
+  );
   const shimmer = sin(up.mul(11).sub(atmosphere.time.mul(2.6)))
     .mul(0.5)
     .add(0.5);
@@ -735,7 +750,7 @@ class ContactShadows {
       float(CONTACT_SHADOW_Y),
       place.y.add(corner.y.mul(place.z)),
     );
-    const falloff = pow(smoothstep(1, 0.08, length(corner)), float(1.7));
+    const falloff = pow(max(smoothstep(0.08, 1, length(corner)).oneMinus(), 1e-5), float(1.7));
     material.colorNode = vec3(0.05, 0.06, 0.09);
     material.opacityNode = falloff.mul(place.w);
     material.transparent = true;

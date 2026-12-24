@@ -31,6 +31,18 @@ describe('atmosphere clock', () => {
     expect(targetDayTime(fakeWorld('openWar', 0), 'raid', 'provingGround')).toBeCloseTo(0.64, 2);
   });
 
+  it('maps Home Citadel sky-light moods smoothly from dawn through noon and dusk to starfall', () => {
+    const w = fakeWorld('openWar', 0);
+    const dawn = targetDayTime(w, 'build', 'builder', 'dawn');
+    const noon = targetDayTime(w, 'build', 'builder', 'noon');
+    const dusk = targetDayTime(w, 'build', 'builder', 'dusk');
+    const starfall = targetDayTime(w, 'build', 'builder', 'starfall');
+    expect(dawn).toBeLessThan(noon);
+    expect(noon).toBeLessThan(dusk);
+    expect(dusk).toBeLessThan(starfall);
+    expect(starfall).toBeGreaterThan(0.9);
+  });
+
   it('eases smoothly toward the target time without overshooting', () => {
     const start = 0.2;
     const goal = 0.85;

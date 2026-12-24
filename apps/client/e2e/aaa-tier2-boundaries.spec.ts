@@ -40,6 +40,11 @@ test('Reduced motion pauses showcase rotation and auto-suppresses Paragon Ultima
   const normalPressed = await normalToggle.getAttribute('aria-pressed');
   expect(normalPressed === 'true' || normalPressed === 'false').toBe(true);
 
+  // Wait for background model fetches to settle before reloading so Firefox does not
+  // emit ReadableStream abort errors when navigation cancels in-flight GLB streams.
+  await expect(page.getByTestId('backend')).toBeAttached();
+  await page.waitForLoadState('networkidle');
+
   // Switch to reduced motion and reload: showcase must default to paused state.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.reload();
@@ -49,6 +54,9 @@ test('Reduced motion pauses showcase rotation and auto-suppresses Paragon Ultima
   const reducedPressed = await reducedToggle.getAttribute('aria-pressed');
   expect(reducedPressed === 'true' || reducedPressed === 'false').toBe(true);
   expect(reducedPressed).not.toBe(normalPressed);
+
+  await expect(page.getByTestId('backend')).toBeAttached();
+  await page.waitForLoadState('networkidle');
 
   // Casting Paragon Ultimate under reduced motion must auto-suppress ultimate-aura.
   await page.goto('./?auto=0');
@@ -73,6 +81,9 @@ test('Corrupted shattersky.settings.v1 JSON and out-of-type fields sanitize clea
 
   // Malformed JSON string must fall back cleanly on cold load.
   await page.goto('./');
+  await expect(page.getByTestId('backend')).toBeAttached();
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(300);
   await page.evaluate("window.localStorage.setItem('shattersky.settings.v1', '{not-valid-json')");
   await page.reload();
 
@@ -82,6 +93,9 @@ test('Corrupted shattersky.settings.v1 JSON and out-of-type fields sanitize clea
   await expect(page.getByTestId('setting-combatNumbers')).toBeChecked();
   await expect(page.getByTestId('setting-cinematicEffects')).toBeChecked();
   await page.getByTestId('close-panel').click();
+  await expect(page.getByTestId('backend')).toBeAttached();
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(300);
 
   // Wrong-type and out-of-range fields must sanitize to safe defaults & clamped bounds.
   const corrupted = JSON.stringify({
@@ -199,6 +213,8 @@ test('Locked vs unlocked Sky-Conquest constellation boundaries enforce progressi
   await expect(page.getByTestId('campaign-launch-sp-3')).toBeDisabled();
 
   // Seeding only hm-2b: 1 unlocks Boss hm-3 ("Challenge Boss") while sc-1 stays locked.
+  await expect(page.getByTestId('backend')).toBeAttached();
+  await page.waitForLoadState('networkidle');
   const partialAccount = JSON.stringify({
     v: 1,
     campaign: { stars: { 'hm-2b': 1 } },

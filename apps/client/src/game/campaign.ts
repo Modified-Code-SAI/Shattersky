@@ -13,9 +13,11 @@ import type { DataIndex } from '@shattersky/data';
 import type {
   CampaignMutatorId,
   InvocationStockView,
+  IslandTopologyId,
   SquadStockView,
   StructureSetup,
 } from '@shattersky/protocol';
+import { isFootprintWalkableInTopology } from '@shattersky/sim';
 import type { BiomeId } from '../render/biomes.ts';
 import type { ParagonId } from './paragons.ts';
 import { buildPresetLayout, type PresetId } from './presets.ts';
@@ -190,12 +192,12 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMission[] = [
     isBoss: true,
     bossId: 'highmeadowBoss',
     commander: 'Warden Aurelia',
-    mutator: 'Overcharged Spires & Boss Enrage — Guarded by Orrin Vale',
-    mutatorIds: ['overchargedSpires', 'bossEnrage'],
-    defenderTier: 3,
+    mutator: 'Overcharged Spires — Guarded by Sylvaron & Orrin Vale',
+    mutatorIds: ['overchargedSpires'],
+    defenderTier: 2,
     preset: 'citadel',
     pattern: 'keep',
-    defenderAi: 'veteran',
+    defenderAi: 'novice',
     defenderParagon: 'orrinVale',
     squads: [
       { unitType: 'cragback', count: 2 },
@@ -206,8 +208,8 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMission[] = [
     ],
     invocations: [
       { invocation: 'starstrike', count: 2 },
-      { invocation: 'battleHymn', count: 1 },
-      { invocation: 'mendingLight', count: 1 },
+      { invocation: 'battleHymn', count: 2 },
+      { invocation: 'mendingLight', count: 2 },
     ],
     baseXp: 185,
   },
@@ -331,12 +333,12 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMission[] = [
     isBoss: true,
     bossId: 'suncrestBoss',
     commander: 'Khalid Sunblade',
-    mutator: 'Sandstorm Bastion — Reinforced walls, High Winds & Vessa Kirin',
-    mutatorIds: ['reinforcedWalls', 'highWinds', 'bossEnrage'],
-    defenderTier: 4,
+    mutator: 'Sandstorm Bastion — High Winds, Reinforced Walls & Vessa Kirin',
+    mutatorIds: ['highWinds', 'reinforcedWalls'],
+    defenderTier: 3,
     preset: 'funnel',
     pattern: 'bastions',
-    defenderAi: 'master',
+    defenderAi: 'novice',
     defenderParagon: 'vessaKirin',
     squads: [
       { unitType: 'skywhale', count: 1 },
@@ -474,12 +476,12 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMission[] = [
     isBoss: true,
     bossId: 'frostspireBoss',
     commander: 'Jarl Kael of the Glacier',
-    mutator: 'Glacial Bulwark — Low Gravity, Reinforced Walls & Isolde Wren',
-    mutatorIds: ['lowGravity', 'reinforcedWalls', 'bossEnrage'],
-    defenderTier: 5,
+    mutator: 'Glacial Bulwark — Low Gravity & Isolde Wren',
+    mutatorIds: ['lowGravity'],
+    defenderTier: 4,
     preset: 'citadel',
     pattern: 'keep',
-    defenderAi: 'master',
+    defenderAi: 'veteran',
     defenderParagon: 'isoldeWren',
     squads: [
       { unitType: 'colossus', count: 1 },
@@ -621,12 +623,12 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMission[] = [
     isBoss: true,
     bossId: 'stormpeakBoss',
     commander: 'Obsidian Sovereign Vorn',
-    mutator: 'Obsidian Core — Full-tier Citadel with Sol Maren & Master Defender AI',
-    mutatorIds: ['overchargedSpires', 'reinforcedWalls', 'volatileTraps', 'bossEnrage'],
-    defenderTier: 5,
+    mutator: 'Obsidian Core — Enraged Sovereign Citadel with Sol Maren & Volatile Traps',
+    mutatorIds: ['volatileTraps', 'bossEnrage'],
+    defenderTier: 4,
     preset: 'citadel',
     pattern: 'keep',
-    defenderAi: 'master',
+    defenderAi: 'veteran',
     defenderParagon: 'solMaren',
     squads: [
       { unitType: 'colossus', count: 2 },
@@ -637,10 +639,10 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMission[] = [
       { unitType: 'mendwing', count: 2 },
     ],
     invocations: [
-      { invocation: 'starstrike', count: 2 },
-      { invocation: 'stasis', count: 1 },
-      { invocation: 'tremor', count: 1 },
-      { invocation: 'mendingLight', count: 1 },
+      { invocation: 'starstrike', count: 3 },
+      { invocation: 'stasis', count: 2 },
+      { invocation: 'tremor', count: 2 },
+      { invocation: 'mendingLight', count: 2 },
     ],
     baseXp: 400,
   },
@@ -697,12 +699,214 @@ export function bossesDefeated(progress: CampaignProgress): number {
   return CAMPAIGN_MISSIONS.filter((m) => m.isBoss && (progress.stars[m.id] ?? 0) >= 1).length;
 }
 
+function isClearOfChokeCorridor(
+  topology: IslandTopologyId,
+  sizeTiles: number,
+  tx: number,
+  ty: number,
+  w: number,
+  h: number,
+): boolean {
+  const half = sizeTiles >> 1;
+  if (topology === 'twinBridge') {
+    const bridgeOffset = Math.max(4, Math.trunc(sizeTiles / 5));
+    const westX = half - bridgeOffset;
+    const eastX = half + bridgeOffset;
+    for (let dy = 0; dy < h; dy += 1) {
+      const y = ty + dy;
+      if (y >= half - 2 && y < half + 2) return false;
+      // Keep 2-tile bridge entry/exit aprons clear so walls never cork a bridge mouth.
+      if (y >= half - 4 && y < half + 4) {
+        for (let dx = 0; dx < w; dx += 1) {
+          const x = tx + dx;
+          if (Math.abs(x - westX) <= 2 || Math.abs(x - eastX) <= 2) return false;
+        }
+      }
+    }
+    return true;
+  }
+  if (topology === 'terracedOverlook') {
+    const cliffY = half + 2;
+    const rampOffset = Math.max(4, Math.trunc(sizeTiles / 7));
+    const westX = half - rampOffset;
+    const eastX = half + rampOffset;
+    for (let dy = 0; dy < h; dy += 1) {
+      const y = ty + dy;
+      if (y >= cliffY - 1 && y <= cliffY + 1) return false;
+      // Keep 2-tile staircase entry/exit aprons unobstructed for dramatic uphill assaults.
+      if (y >= cliffY - 3 && y <= cliffY + 3) {
+        for (let dx = 0; dx < w; dx += 1) {
+          const x = tx + dx;
+          if (Math.abs(x - westX) <= 2 || Math.abs(x - eastX) <= 2) return false;
+        }
+      }
+    }
+    return true;
+  }
+  if (topology === 'craterRim') {
+    const pitR2 = Math.max(4, Math.trunc((sizeTiles * 10) / 44));
+    const trenchIn2 = Math.max(pitR2 + 4, Math.trunc((sizeTiles * 24) / 44));
+    const trenchOut2 = Math.max(trenchIn2 + 4, Math.trunc((sizeTiles * 30) / 44));
+    const chokeHalf2 = Math.max(2, Math.trunc((sizeTiles * 4) / 44));
+    const inSq = trenchIn2 * trenchIn2;
+    const outSq = trenchOut2 * trenchOut2;
+    const apronInSq = (trenchIn2 - 4) * (trenchIn2 - 4);
+    const apronOutSq = (trenchOut2 + 4) * (trenchOut2 + 4);
+    for (let dy = 0; dy < h; dy += 1) {
+      for (let dx = 0; dx < w; dx += 1) {
+        const dx2 = 2 * (tx + dx) + 1 - sizeTiles;
+        const dy2 = 2 * (ty + dy) + 1 - sizeTiles;
+        const distSq4 = dx2 * dx2 + dy2 * dy2;
+        if (distSq4 >= inSq && distSq4 < outSq) return false;
+        // Keep inner & outer gate aprons of the 4 cardinal stone choke spans unobstructed.
+        if (
+          distSq4 >= apronInSq &&
+          distSq4 < apronOutSq &&
+          (Math.abs(dx2) <= chokeHalf2 + 1 || Math.abs(dy2) <= chokeHalf2 + 1)
+        ) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+  return true;
+}
+
+function fitLayoutToTopology(
+  pieces: readonly StructureSetup[],
+  topology: IslandTopologyId,
+  data: DataIndex,
+  options: { readonly isBoss: boolean; readonly defenderTier: number },
+): StructureSetup[] {
+  if (topology === 'plateau') return [...pieces];
+  const sizeTiles = data.data.rules.island.sizeTiles;
+  const half = sizeTiles >> 1;
+  const buildR = data.data.rules.island.buildRadiusMilli / 1000;
+  const limitSq = buildR * buildR;
+  const occupied = new Uint8Array(sizeTiles * sizeTiles);
+
+  const inBuildCircle = (tx: number, ty: number, w: number, h: number): boolean => {
+    if (tx < 0 || ty < 0 || tx + w > sizeTiles || ty + h > sizeTiles) return false;
+    for (const cx of [tx, tx + w]) {
+      for (const cy of [ty, ty + h]) {
+        const dx = cx - half;
+        const dy = cy - half;
+        if (dx * dx + dy * dy > limitSq) return false;
+      }
+    }
+    return true;
+  };
+
+  const canPlaceAt = (tx: number, ty: number, w: number, h: number): boolean => {
+    if (!inBuildCircle(tx, ty, w, h)) return false;
+    if (!isFootprintWalkableInTopology(topology, sizeTiles, { tx, ty }, { w, h })) return false;
+    if (!isClearOfChokeCorridor(topology, sizeTiles, tx, ty, w, h)) return false;
+    for (let dy = 0; dy < h; dy += 1) {
+      const row = (ty + dy) * sizeTiles;
+      for (let dx = 0; dx < w; dx += 1) {
+        if (occupied[row + tx + dx] !== 0) return false;
+      }
+    }
+    return true;
+  };
+
+  const markOccupied = (tx: number, ty: number, w: number, h: number): void => {
+    for (let dy = 0; dy < h; dy += 1) {
+      const row = (ty + dy) * sizeTiles;
+      for (let dx = 0; dx < w; dx += 1) {
+        occupied[row + tx + dx] = 1;
+      }
+    }
+  };
+
+  // Place Starheart first, then defenses/buildings, then traps, then walls so core pieces keep prime spots.
+  const priorityOf = (type: string): number => {
+    const cat = data.structure(type)?.category;
+    if (cat === 'core') return 0;
+    if (cat === 'defense') return 1;
+    if (cat === 'army' || cat === 'resource') return 2;
+    if (cat === 'trap') return 3;
+    return 4;
+  };
+  const ordered = [...pieces].sort((a, b) => priorityOf(a.type) - priorityOf(b.type));
+
+  // Natural chasms, calderas, and elevated scarps already act as powerful fortifications,
+  // and Boss Sanctums additionally field a Boss Titan + DefenseBot AI. Cap surplus wall/turret
+  // clutter on non-plateau islands so tactical terrain silhouettes breathe and Boss fights stay fair.
+  const maxDefenses = options.isBoss
+    ? options.defenderTier <= 2
+      ? 4
+      : options.defenderTier === 3
+        ? 5
+        : 6
+    : 12;
+  const maxWalls = options.isBoss ? 18 : 30;
+  let defensesPlaced = 0;
+  let wallsPlaced = 0;
+
+  // Preserve the natural spacious island footprint instead of shoving the whole stronghold
+  // into a cramped northern death-ball: only relocate pieces that actually touch an obstacle,
+  // while seating the Starheart cleanly on the fortified side of the chasm/caldera/scarp.
+  const placed: StructureSetup[] = [];
+
+  for (const piece of ordered) {
+    const def = data.structure(piece.type);
+    if (def === undefined) continue;
+    if (def.category === 'defense' && defensesPlaced >= maxDefenses) continue;
+    if (def.category === 'wall' && wallsPlaced >= maxWalls) continue;
+    const w = piece.facing % 2 === 1 ? def.footprint.h : def.footprint.w;
+    const h = piece.facing % 2 === 1 ? def.footprint.w : def.footprint.h;
+    const targetTx = piece.type === 'starheart' ? half - Math.floor(w / 2) : piece.tile.tx;
+    const targetTy =
+      piece.type === 'starheart' ? half + (topology === 'craterRim' ? 5 : 5) : piece.tile.ty;
+
+    if (canPlaceAt(targetTx, targetTy, w, h)) {
+      markOccupied(targetTx, targetTy, w, h);
+      placed.push({ ...piece, tile: { tx: targetTx, ty: targetTy } });
+      if (def.category === 'defense') defensesPlaced += 1;
+      if (def.category === 'wall') wallsPlaced += 1;
+      continue;
+    }
+
+    // Deterministic outward spiral search for the nearest legal walkable footprint.
+    let bestTx = -1;
+    let bestTy = -1;
+    let bestDistSq = Number.POSITIVE_INFINITY;
+    for (let ty = 4; ty <= sizeTiles - 4 - h; ty += 1) {
+      for (let tx = 4; tx <= sizeTiles - 4 - w; tx += 1) {
+        const dx = tx - targetTx;
+        const dy = ty - targetTy;
+        const dSq = dx * dx + dy * dy;
+        if (dSq >= bestDistSq) continue;
+        if (canPlaceAt(tx, ty, w, h)) {
+          bestDistSq = dSq;
+          bestTx = tx;
+          bestTy = ty;
+        }
+      }
+    }
+    if (bestTx >= 0) {
+      markOccupied(bestTx, bestTy, w, h);
+      placed.push({ ...piece, tile: { tx: bestTx, ty: bestTy } });
+      if (def.category === 'defense') defensesPlaced += 1;
+      if (def.category === 'wall') wallsPlaced += 1;
+    }
+  }
+
+  return placed;
+}
+
 /**
  * Generates a distinct, guaranteed-legal defender stronghold layout for each
  * campaign island, combining @shattersky/balance stronghold patterns with
- * tier-appropriate upgrades.
+ * tier-appropriate upgrades and topology-safe placement.
  */
-export function buildCampaignLayout(mission: CampaignMission, data: DataIndex): StructureSetup[] {
+export function buildCampaignLayout(
+  mission: CampaignMission,
+  data: DataIndex,
+  topology: IslandTopologyId = 'plateau',
+): StructureSetup[] {
   const base: readonly StructureSetup[] =
     mission.pattern !== undefined
       ? buildStronghold({
@@ -714,7 +918,7 @@ export function buildCampaignLayout(mission: CampaignMission, data: DataIndex): 
   const boostLevel = mission.isBoss
     ? Math.min(5, mission.defenderTier)
     : Math.min(4, Math.max(1, mission.defenderTier - 1));
-  return base.map((piece) => {
+  const upgraded = base.map((piece) => {
     const def = data.structure(piece.type);
     const maxLvl = def?.levels.length ?? 1;
     const level =
@@ -722,6 +926,10 @@ export function buildCampaignLayout(mission: CampaignMission, data: DataIndex): 
         ? Math.min(maxLvl, mission.defenderTier)
         : Math.min(maxLvl, Math.max(piece.level ?? 1, boostLevel));
     return { ...piece, level };
+  });
+  return fitLayoutToTopology(upgraded, topology, data, {
+    isBoss: mission.isBoss,
+    defenderTier: mission.defenderTier,
   });
 }
 

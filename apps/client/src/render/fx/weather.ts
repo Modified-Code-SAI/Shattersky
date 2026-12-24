@@ -70,11 +70,16 @@ export class WeatherSystem {
       this.#meteorCarry = 0;
     }
 
-    if (this.#weather.kind === 'clear' || this.#weather.rate <= 0) return;
     // Keep headroom in the shared particle pools for combat VFX.
     if (particles.count > headroom) return;
 
-    this.#carry += seconds * this.#weather.rate * this.#scale;
+    // Even in Highmeadow's clear weather, gentle sunlit pollen & Aether motes drift across
+    // the meadow so the air feels alive rather than static.
+    const clearMotes = this.#weather.kind === 'clear';
+    const effectiveRate = clearMotes ? 6.5 : this.#weather.rate;
+    if (effectiveRate <= 0) return;
+
+    this.#carry += seconds * effectiveRate * this.#scale;
     const spawnCount = Math.min(8, Math.floor(this.#carry));
     this.#carry -= spawnCount;
     if (spawnCount <= 0) return;
@@ -86,57 +91,134 @@ export class WeatherSystem {
       const x = this.#centreX + Math.cos(angle) * dist;
       const z = this.#centreZ + Math.sin(angle) * dist;
 
-      if (this.#weather.kind === 'dust') {
-        particles.dust({
+      if (clearMotes) {
+        const aetherGlint = particles.random() < 0.24;
+        particles.light({
           x,
-          y: 0.4 + particles.random() * 4.5,
+          y: 0.6 + particles.random() * 6.5,
           z,
-          vx: 1.8 + particles.random() * 1.4,
-          vy: (particles.random() - 0.45) * 0.35,
-          vz: 0.6 + particles.random() * 0.8,
-          size: 0.32 + particles.random() * 0.45,
-          grow: 0.75 + particles.random() * 0.5,
-          life: 2.4 + particles.random() * 1.8,
-          colour: 0xe6bf84,
-          alpha: 0.24,
+          vx: 0.45 + (particles.random() - 0.35) * 0.6,
+          vy: 0.14 + (particles.random() - 0.4) * 0.25,
+          vz: 0.25 + (particles.random() - 0.35) * 0.5,
+          size: aetherGlint ? 0.12 + particles.random() * 0.08 : 0.08 + particles.random() * 0.06,
+          grow: 0.01,
+          life: 3.6 + particles.random() * 2.8,
+          colour: aetherGlint ? 0x9be8ff : 0xffe9a6,
+          bright: aetherGlint ? 1.45 : 1.05,
+          alpha: 0.42,
           gravity: -0.02,
-          drag: 0.15,
+          drag: 0.18,
         });
+      } else if (this.#weather.kind === 'dust') {
+        if (particles.random() < 0.28) {
+          // Sun-baked gilded desert motes & foundry sparks drifting across Suncrest Mesa.
+          particles.light({
+            x,
+            y: 0.7 + particles.random() * 5.2,
+            z,
+            vx: 1.5 + particles.random() * 1.1,
+            vy: 0.18 + (particles.random() - 0.35) * 0.35,
+            vz: 0.5 + particles.random() * 0.7,
+            size: 0.1 + particles.random() * 0.09,
+            grow: 0.02,
+            life: 2.8 + particles.random() * 2.0,
+            colour: particles.random() < 0.55 ? 0xffe096 : 0xffb652,
+            bright: 1.45,
+            alpha: 0.62,
+            gravity: -0.03,
+            drag: 0.14,
+          });
+        } else {
+          particles.dust({
+            x,
+            y: 0.4 + particles.random() * 4.5,
+            z,
+            vx: 1.8 + particles.random() * 1.4,
+            vy: (particles.random() - 0.45) * 0.35,
+            vz: 0.6 + particles.random() * 0.8,
+            size: 0.32 + particles.random() * 0.45,
+            grow: 0.75 + particles.random() * 0.5,
+            life: 2.4 + particles.random() * 1.8,
+            colour: 0xe6bf84,
+            alpha: 0.24,
+            gravity: -0.02,
+            drag: 0.15,
+          });
+        }
       } else if (this.#weather.kind === 'snow') {
-        particles.light({
-          x,
-          y: 9.5 + particles.random() * 7,
-          z,
-          vx: 0.55 + (particles.random() - 0.5) * 0.8,
-          vy: -1.6 - particles.random() * 0.9,
-          vz: 0.35 + (particles.random() - 0.5) * 0.8,
-          size: 0.12 + particles.random() * 0.11,
-          grow: 0.08,
-          life: 4.5 + particles.random() * 2.5,
-          colour: 0xe8f6ff,
-          bright: 0.95,
-          alpha: 0.72,
-          gravity: 0.05,
-          drag: 0.08,
-        });
+        if (particles.random() < 0.24) {
+          // Sunlit Frostspire diamond-ice crystal glints sparkling slowly across the alpine air.
+          particles.light({
+            x,
+            y: 1.2 + particles.random() * 6.5,
+            z,
+            vx: 0.4 + (particles.random() - 0.5) * 0.65,
+            vy: -0.35 - particles.random() * 0.35,
+            vz: 0.28 + (particles.random() - 0.5) * 0.65,
+            size: 0.1 + particles.random() * 0.08,
+            grow: 0.02,
+            life: 3.2 + particles.random() * 2.1,
+            colour: particles.random() < 0.6 ? 0x9ef0ff : 0xeaf8ff,
+            bright: 1.55,
+            alpha: 0.68,
+            gravity: 0.01,
+            drag: 0.14,
+          });
+        } else {
+          particles.light({
+            x,
+            y: 9.5 + particles.random() * 7,
+            z,
+            vx: 0.55 + (particles.random() - 0.5) * 0.8,
+            vy: -1.6 - particles.random() * 0.9,
+            vz: 0.35 + (particles.random() - 0.5) * 0.8,
+            size: 0.12 + particles.random() * 0.11,
+            grow: 0.08,
+            life: 4.5 + particles.random() * 2.5,
+            colour: 0xe8f6ff,
+            bright: 0.95,
+            alpha: 0.72,
+            gravity: 0.05,
+            drag: 0.08,
+          });
+        }
       } else if (this.#weather.kind === 'embers') {
-        const hot = particles.random() > 0.35;
-        particles.light({
-          x,
-          y: 0.2 + particles.random() * 1.6,
-          z,
-          vx: 0.8 + (particles.random() - 0.5) * 1.2,
-          vy: 1.1 + particles.random() * 1.5,
-          vz: 0.4 + (particles.random() - 0.5) * 1.2,
-          size: 0.11 + particles.random() * 0.12,
-          grow: 0.03,
-          life: 2.2 + particles.random() * 2.0,
-          colour: hot ? 0xff7b2e : 0xffbe55,
-          bright: 1.75,
-          alpha: 0.88,
-          gravity: -0.18,
-          drag: 0.12,
-        });
+        if (particles.random() < 0.32) {
+          // Dark rising basalt volcanic ash plumes contrasting against incandescent Stormpeak embers.
+          particles.dust({
+            x,
+            y: 0.4 + particles.random() * 2.8,
+            z,
+            vx: 0.75 + (particles.random() - 0.45) * 1.1,
+            vy: 0.65 + particles.random() * 0.75,
+            vz: 0.35 + (particles.random() - 0.45) * 1.1,
+            size: 0.34 + particles.random() * 0.42,
+            grow: 0.82 + particles.random() * 0.48,
+            life: 2.8 + particles.random() * 2.0,
+            colour: 0x2d272a,
+            alpha: 0.28,
+            gravity: -0.06,
+            drag: 0.16,
+          });
+        } else {
+          const hot = particles.random() > 0.35;
+          particles.light({
+            x,
+            y: 0.2 + particles.random() * 1.6,
+            z,
+            vx: 0.8 + (particles.random() - 0.5) * 1.2,
+            vy: 1.1 + particles.random() * 1.5,
+            vz: 0.4 + (particles.random() - 0.5) * 1.2,
+            size: 0.11 + particles.random() * 0.12,
+            grow: 0.03,
+            life: 2.2 + particles.random() * 2.0,
+            colour: hot ? 0xff7b2e : 0xffbe55,
+            bright: 1.75,
+            alpha: 0.88,
+            gravity: -0.18,
+            drag: 0.12,
+          });
+        }
       }
     }
   }

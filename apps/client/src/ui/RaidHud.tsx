@@ -2,10 +2,19 @@
  * The raid deck and the raid's status: squad cards with counts, the Paragon
  * and its powers, Invocations, the raid clock, Sigils earned and loot taken.
  */
+import { relicById } from '@shattersky/data';
 import { SIGILS, type RaidEndReason, type Sigil } from '@shattersky/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CampaignMission } from '../game/campaign.ts';
+import {
+  emptyChronicle,
+  factionResonances,
+  wardenLevelSummary,
+  type RaidRewardReceipt,
+  type WardenChronicle,
+} from '../game/chronicle.ts';
 import type { RaidBreakdownModel, RaidContribution } from '../game/raid-recap.ts';
+import { postRaidAdvice } from '../game/tactical-coach.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
 import { BrassCrest, CornerFiligree } from './Filigree.tsx';
@@ -27,6 +36,15 @@ const SIGIL_MEANINGS: Record<Sigil, string> = {
   breach: 'Breach: half the structures destroyed',
   heartfall: 'Heartfall: the Starheart destroyed',
   ruin: 'Ruin: everything destroyed',
+};
+
+const BOSS_MONUMENT_META: Readonly<
+  Record<string, { readonly monument: string; readonly titan: string; readonly accent: string }>
+> = {
+  'hm-3': { monument: 'Emerald Verdant Spire', titan: 'Sylvaron', accent: '#6ce89c' },
+  'sc-3': { monument: 'Solar Armillary Spire', titan: 'Ignis-Vael', accent: '#ffc65c' },
+  'fs-3': { monument: 'Glacial Prism Obelisk', titan: 'Borealis Rex', accent: '#7ee4ff' },
+  'sp-3': { monument: 'Shattered Crown Reliquary', titan: 'Valkyra-Thane', accent: '#d18aff' },
 };
 
 /** How a raid ended, as the title of its result. */
@@ -208,21 +226,31 @@ function RaidBreakdown({ breakdown }: { breakdown: RaidBreakdownModel }) {
         <div class="breakdown-col">
           <h3>Raid vanguard</h3>
           <ul>
-            {breakdown.attackers.map((item) => (
-              <li key={item.id}>
-                <div class="entry-head">
-                  <span class="entry-name">{item.name}</span>
-                  <span class="entry-stat">{contributionDetail(item, 'attacker')}</span>
-                </div>
-                <span class="entry-bar attacker" aria-hidden="true">
-                  <span
-                    style={{
-                      width: `${Math.max(4, Math.round((item.damage / maxAttacker) * 100))}%`,
-                    }}
-                  />
-                </span>
-              </li>
-            ))}
+            {breakdown.attackers.map((item, idx) => {
+              const isMvp = idx === 0 && item.damage > 0;
+              return (
+                <li key={item.id} class={isMvp ? 'standout-mvp' : undefined}>
+                  <div class="entry-head">
+                    <span class="entry-name">
+                      {item.name}
+                      {isMvp ? (
+                        <span class="breakdown-badge mvp" data-testid="breakdown-mvp">
+                          ★ MVP
+                        </span>
+                      ) : null}
+                    </span>
+                    <span class="entry-stat">{contributionDetail(item, 'attacker')}</span>
+                  </div>
+                  <span class="entry-bar attacker" aria-hidden="true">
+                    <span
+                      style={{
+                        width: `${Math.max(4, Math.round((item.damage / maxAttacker) * 100))}%`,
+                      }}
+                    />
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}
@@ -230,21 +258,31 @@ function RaidBreakdown({ breakdown }: { breakdown: RaidBreakdownModel }) {
         <div class="breakdown-col">
           <h3>Stronghold standouts</h3>
           <ul>
-            {breakdown.defenders.map((item) => (
-              <li key={item.id}>
-                <div class="entry-head">
-                  <span class="entry-name">{item.name}</span>
-                  <span class="entry-stat">{contributionDetail(item, 'defender')}</span>
-                </div>
-                <span class="entry-bar defender" aria-hidden="true">
-                  <span
-                    style={{
-                      width: `${Math.max(4, Math.round((item.damage / maxDefender) * 100))}%`,
-                    }}
-                  />
-                </span>
-              </li>
-            ))}
+            {breakdown.defenders.map((item, idx) => {
+              const isAnchor = idx === 0 && item.damage > 0;
+              return (
+                <li key={item.id} class={isAnchor ? 'standout-anchor' : undefined}>
+                  <div class="entry-head">
+                    <span class="entry-name">
+                      {item.name}
+                      {isAnchor ? (
+                        <span class="breakdown-badge anchor" data-testid="breakdown-anchor">
+                          🛡 Anchor
+                        </span>
+                      ) : null}
+                    </span>
+                    <span class="entry-stat">{contributionDetail(item, 'defender')}</span>
+                  </div>
+                  <span class="entry-bar defender" aria-hidden="true">
+                    <span
+                      style={{
+                        width: `${Math.max(4, Math.round((item.damage / maxDefender) * 100))}%`,
+                      }}
+                    />
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}
@@ -256,6 +294,11 @@ export function RaidHud({
   model,
   guided,
   mission = null,
+  chronicle = emptyChronicle(),
+  receipt = null,
+  comboChain = null,
+  liveObjectives,
+  nextMissionId = null,
   actions,
 }: {
   model: RaidModel;
@@ -263,6 +306,22 @@ export function RaidHud({
   guided: string | null;
   /** Active Sky-Conquest campaign mission when assaulting a campaign island. */
   mission?: CampaignMission | null;
+  /** Persistent Warden Chronicle for contextual post-raid tactical coaching. */
+  chronicle?: WardenChronicle;
+  /** Post-raid Chronicle XP, Starfire, Dust, Keys, and Bonus Objectives receipt. */
+  receipt?: RaidRewardReceipt | null;
+  /** Live in-raid rapid destruction combo chain pill. */
+  comboChain?: { readonly count: number; readonly label: string } | null;
+  /** Live in-raid Campaign Bonus Objectives tracker. */
+  liveObjectives?: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly done: boolean;
+    readonly alreadyClaimed: boolean;
+    readonly detail?: string;
+  }[];
+  /** Next unlocked campaign island ID when a mission is cleared. */
+  nextMissionId?: string | null;
   actions: UiActions;
 }) {
   const ended = model.phase === 'ended';
@@ -286,6 +345,17 @@ export function RaidHud({
       : model.sigils.length > 0
         ? Math.round(mission.baseXp * (model.sigils.length / 3))
         : 35;
+  const coach = ended
+    ? postRaidAdvice({
+        sigils: model.sigils.length,
+        destroyed: model.destroyed,
+        destructible: model.destructible,
+        mission,
+        chronicle,
+        receipt,
+        usedParagon: model.paragon !== null && model.paragon.state !== 'ready',
+      })
+    : null;
   return (
     <>
       <section class="panel raid" aria-label="Raid status">
@@ -314,6 +384,62 @@ export function RaidHud({
           <span class="raid-meter-fill" style={{ width: `${pct}%` }} />
           <span class="breach-mark" />
         </div>
+        {!ended && comboChain !== null && comboChain.count >= 2 ? (
+          <div class="combo-chain-pill" data-testid="combo-chain" role="status">
+            <strong>{comboChain.count}×</strong>
+            <span>{comboChain.label}</span>
+          </div>
+        ) : null}
+        {!ended && liveObjectives !== undefined && liveObjectives.length > 0 ? (
+          <ul
+            class="raid-objectives"
+            aria-label="Campaign bonus objectives"
+            data-testid="raid-objectives"
+          >
+            {liveObjectives.map((obj) => (
+              <li key={obj.id} class={obj.done ? 'raid-obj-item done' : 'raid-obj-item'}>
+                <span class="raid-obj-check" aria-hidden="true">
+                  {obj.done ? '✓' : '○'}
+                </span>
+                <span class="raid-obj-label">{obj.label}</span>
+                {obj.detail !== undefined ? (
+                  <span class="raid-obj-detail tabular">{obj.detail}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {!ended && mission !== null && chronicle.equippedRelics.length > 0
+          ? (() => {
+              const relics = chronicle.equippedRelics
+                .map((id) => relicById(id))
+                .filter((r) => r !== undefined);
+              const resonances = factionResonances(chronicle.equippedRelics);
+              if (relics.length === 0) return null;
+              return (
+                <div
+                  class="raid-relic-strip"
+                  aria-label="Equipped Sky-Relics"
+                  data-testid="raid-active-relics"
+                >
+                  {relics.map((relic) => (
+                    <span
+                      key={relic.id}
+                      class={`raid-relic-pill rarity-${relic.rarity}`}
+                      title={`${relic.name}: ${relic.tagline}`}
+                    >
+                      ✦ {relic.name}
+                    </span>
+                  ))}
+                  {resonances.map((res) => (
+                    <span key={res.faction} class="raid-relic-pill resonance" title={res.summary}>
+                      ◈ {res.name}
+                    </span>
+                  ))}
+                </div>
+              );
+            })()
+          : null}
         <Loot loot={model.loot} />
         {model.kind === 'skirmish' && built !== null ? (
           <p class="dim" data-testid="raid-built">
@@ -420,6 +546,103 @@ export function RaidHud({
                 : `Attempt complete · +${missionXp} Paragon Mastery XP`}
             </p>
           )}
+          {mission !== null && mission.isBoss && model.sigils.length > 0
+            ? (() => {
+                const monument = BOSS_MONUMENT_META[mission.id];
+                if (monument === undefined) return null;
+                return (
+                  <div
+                    class="result-boss-monument"
+                    data-testid="result-boss-monument"
+                    style={{ '--monument-accent': monument.accent }}
+                  >
+                    <div class="result-boss-monument-copy">
+                      <span class="result-boss-monument-kicker">
+                        {receipt?.firstClearBonus === true
+                          ? `✦ Boss Seal Claimed · ${monument.titan} Vanquished`
+                          : `✦ Citadel Trophy Active · ${monument.titan}`}
+                      </span>
+                      <strong>3D Monument Erected: {monument.monument}</strong>
+                      <p class="dim small">Standing in 3D on your Home Citadel outer terrace.</p>
+                    </div>
+                    <button
+                      type="button"
+                      class="quiet result-visit-citadel"
+                      onClick={() => actions.openBuilder()}
+                      data-testid="result-visit-citadel"
+                    >
+                      Visit Citadel →
+                    </button>
+                  </div>
+                );
+              })()
+            : null}
+          {receipt !== null ? (
+            <div class="result-chronicle" data-testid="result-chronicle">
+              {receipt.leveledUp ? (
+                <div class="result-levelup" data-testid="result-levelup">
+                  ★ WARDEN LEVEL UP! Lv. {receipt.oldLevel} → Lv. {receipt.newLevel} (+1 Talent
+                  Point · +1 Gilded Key!)
+                </div>
+              ) : null}
+              <div class="result-loot-pills">
+                <span class="loot-pill xp">+{amount(receipt.xpGained)} Warden XP</span>
+                <span class="loot-pill gold">+{amount(receipt.crownsGained)} ☀ Crowns</span>
+                <span class="loot-pill aether">+{amount(receipt.dustGained)} ✧ Dust</span>
+                {receipt.keysGained.ironwood > 0 ? (
+                  <span class="loot-pill key">+{receipt.keysGained.ironwood} Ironwood Key</span>
+                ) : null}
+                {receipt.keysGained.gilded > 0 ? (
+                  <span class="loot-pill key gilded">+{receipt.keysGained.gilded} Gilded Key</span>
+                ) : null}
+                {receipt.keysGained.mythic > 0 ? (
+                  <span class="loot-pill key mythic">+{receipt.keysGained.mythic} Mythic Key</span>
+                ) : null}
+              </div>
+              {receipt.firstWinBonus ? (
+                <p class="small result-bonus-note" data-testid="result-first-win">
+                  ★ Daily First-Victory 2× Starfire &amp; XP Bonus Applied!
+                </p>
+              ) : null}
+              {receipt.firstClearBonus ? (
+                <p class="small result-bonus-note">✦ First-Clear Island Treasury Claimed!</p>
+              ) : null}
+              {receipt.comboBonusCrowns > 0 ? (
+                <p class="small result-bonus-note">
+                  ⚡ Destruction Combo Bonus: +{amount(receipt.comboBonusCrowns)} ☀
+                </p>
+              ) : null}
+              {receipt.newlyCompletedObjectives.length > 0 ? (
+                <ul class="result-objectives">
+                  {receipt.newlyCompletedObjectives.map((obj) => (
+                    <li key={obj.id}>
+                      ✓ {obj.label} (+{obj.crownReward} ☀ · +{obj.dustReward} ✧)
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {(() => {
+                const lv = wardenLevelSummary(chronicle.xp);
+                return (
+                  <div class="result-warden-progress" data-testid="result-warden-progress">
+                    <div class="result-warden-head">
+                      <strong>
+                        Warden Lv. {lv.level} · {lv.title}
+                      </strong>
+                      <span class="dim small">
+                        {lv.nextLevelXp > 0
+                          ? `${amount(lv.currentLevelXp)} / ${amount(lv.nextLevelXp)} XP · Next Lv: +1 Talent & Gilded Key`
+                          : `${amount(lv.xp)} XP · Max Warden Level`}
+                      </span>
+                    </div>
+                    <div class="warden-xp-track">
+                      <Bar share={lv.progress} />
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          ) : null}
           {model.kind === 'skirmish' && model.sigils.length > model.renownSigils ? (
             <p data-testid="result-built">
               The stronghold was barely built, so only {model.renownSigils} of them earned Renown.
@@ -437,6 +660,32 @@ export function RaidHud({
           {model.breakdown === undefined || model.breakdown === null ? null : (
             <RaidBreakdown breakdown={model.breakdown} />
           )}
+          {coach !== null ? (
+            <div class="raid-coach" data-testid="raid-coach">
+              <div class="raid-coach-copy">
+                <span class="raid-coach-kicker">Tactical Advisor · {coach.headline}</span>
+                <p class="small">{coach.tip}</p>
+              </div>
+              {coach.action !== null && coach.actionLabel !== null ? (
+                <button
+                  type="button"
+                  class="quiet raid-coach-btn"
+                  onClick={() =>
+                    actions.openPanel(
+                      coach.action === 'forge'
+                        ? 'warforge'
+                        : coach.action === 'vault'
+                          ? 'vault'
+                          : 'campaign',
+                    )
+                  }
+                  data-testid="result-coach-action"
+                >
+                  {coach.actionLabel} →
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           {model.kind === 'skirmish' ? (
             // In a match the raid is one of many. The survivors are already flying home.
             <div class="row">
@@ -451,16 +700,55 @@ export function RaidHud({
             </div>
           ) : (
             <div class="row">
+              {nextMissionId !== null && model.sigils.length > 0 ? (
+                <button
+                  type="button"
+                  class="primary"
+                  onClick={() => actions.launchCampaignMission(nextMissionId)}
+                  data-testid="next-mission"
+                >
+                  Next Island →
+                </button>
+              ) : null}
+              {mission !== null && model.sigils.length > 0
+                ? (() => {
+                    const heroicCleared = (chronicle.heroicStars[mission.id] ?? 0) > 0;
+                    const mythicCleared = (chronicle.mythicStars[mission.id] ?? 0) > 0;
+                    if (mythicCleared) return null;
+                    const nextTier = heroicCleared ? 'mythic' : 'heroic';
+                    return (
+                      <button
+                        type="button"
+                        class={`result-escalate-btn tier-${nextTier}`}
+                        onClick={() => actions.launchCampaignMission(mission.id, nextTier)}
+                        data-testid="result-escalate-difficulty"
+                      >
+                        {nextTier === 'mythic' ? 'Challenge Mythic ★★' : 'Challenge Heroic ★'}
+                      </button>
+                    );
+                  })()
+                : null}
               <button
                 type="button"
-                class="primary"
+                class={nextMissionId !== null && model.sigils.length > 0 ? undefined : 'primary'}
                 onClick={() => actions.restart()}
                 data-testid="restart"
                 data-start="true"
               >
                 Raid again
               </button>
-              {model.kind === 'ownRaid' ? (
+              {receipt !== null &&
+              receipt.keysGained.ironwood + receipt.keysGained.gilded + receipt.keysGained.mythic >
+                0 ? (
+                <button
+                  type="button"
+                  onClick={() => actions.openPanel('vault')}
+                  data-testid="result-open-vault"
+                >
+                  Open Vault Chest
+                </button>
+              ) : null}
+              {model.kind === 'ownRaid' && mission === null ? (
                 <button
                   type="button"
                   onClick={() => actions.openBuilder()}
@@ -477,6 +765,39 @@ export function RaidHud({
         </section>
       ) : (
         <section class="panel deck" aria-label="Your raid deck" data-testid="deck">
+          {model.hoverTarget !== undefined && model.hoverTarget !== null ? (
+            <aside class="raid-hover-inspect" data-testid="raid-hover-inspect" aria-live="polite">
+              <div class="raid-hover-head">
+                <strong>{model.hoverTarget.name}</strong>
+                <span class="raid-hover-lvl">Lv.{model.hoverTarget.level}</span>
+                {model.hoverTarget.elevated ? (
+                  <span class="raid-hover-badge high-ground">▲ High Ground +15%</span>
+                ) : null}
+                {model.hoverTarget.category === 'core' ? (
+                  <span class="raid-hover-badge core">★ Heartfall Target</span>
+                ) : null}
+                {model.hoverTarget.engaged ? (
+                  <span class="raid-hover-badge engaged">🎯 Firing</span>
+                ) : null}
+                {model.hoverTarget.focus > 0 ? (
+                  <span class="raid-hover-badge focused">⚡ Focus ×{model.hoverTarget.focus}</span>
+                ) : null}
+              </div>
+              <div class="raid-hover-hp">
+                <span
+                  class={`raid-hover-bar ${hpTone(model.hoverTarget.hp / Math.max(1, model.hoverTarget.maxHp))}`}
+                >
+                  <Bar share={model.hoverTarget.hp / Math.max(1, model.hoverTarget.maxHp)} />
+                </span>
+                <span class="tabular small">
+                  {amount(model.hoverTarget.hp)} / {amount(model.hoverTarget.maxHp)} HP
+                </span>
+              </div>
+              {model.hoverTarget.weapon !== null ? (
+                <p class="raid-hover-weapon">{model.hoverTarget.weapon}</p>
+              ) : null}
+            </aside>
+          ) : null}
           <p class="hint" data-testid="hint">
             {model.hint}
           </p>
