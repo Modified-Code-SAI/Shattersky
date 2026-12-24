@@ -8,6 +8,7 @@
  * dozens of steps each.
  */
 import {
+  abs,
   cameraPosition,
   dot,
   float,
@@ -17,10 +18,12 @@ import {
   normalize,
   positionWorld,
   pow,
+  sin,
   smoothstep,
   texture,
   uniform,
   vec2,
+  vec3,
 } from 'three/tsl';
 import {
   CircleGeometry,
@@ -55,6 +58,10 @@ export class CloudSea {
   /** The middle of the island whose shadow falls on the cloud, and its radius in w. */
   readonly #shadowCentre = uniform(new Vector3(22, 0, 22));
   readonly #shadowRadius = uniform(24);
+  /** Biome atmospheric cloud-sea phenomena (zero extra draw calls). */
+  readonly #auroraStrength = uniform(0);
+  readonly #emberStrength = uniform(0);
+  readonly #sunbeamStrength = uniform(0);
 
   constructor(atmosphere: Atmosphere, noise: Texture, billow: Texture, quality: QualitySettings) {
     this.#atmosphere = atmosphere;
@@ -80,6 +87,13 @@ export class CloudSea {
   setShadow(centre: Vector3, radius: number): void {
     this.#shadowCentre.value.copy(centre);
     this.#shadowRadius.value = radius;
+  }
+
+  /** Enables Frostspire aurora shimmer, Stormpeak caldera magma rifts, or Suncrest golden glare. */
+  setBiomePhenomena(biomeId: string): void {
+    this.#auroraStrength.value = biomeId === 'frostspire' ? 1 : 0;
+    this.#emberStrength.value = biomeId === 'stormpeak' ? 1 : 0;
+    this.#sunbeamStrength.value = biomeId === 'suncrest' ? 1 : 0;
   }
 
   /** Keeps the sheet under the camera, so its edge is always beyond the haze. */
@@ -177,6 +191,47 @@ export class CloudSea {
     const cover = smoothstep(0.52, 0.66, thickness);
     const depths = atmosphere.abyss.rgb.mul(atmosphere.skyLight).mul(0.82);
     colour = mix(depths, colour, cover);
+
+    // Biome Cloud-Sea Atmospheric Phenomena (visible from tactical gameplay camera):
+    // 1. Frostspire: rippling emerald-cyan-violet Aurora Borealis reflections
+    //    sweeping across the cloud sea and glacial abyss gaps.
+    const aFlow = atmosphere.time.mul(0.35);
+    const aWarp = texture(noise, at.mul(0.0042).add(vec2(aFlow.mul(0.04), 0))).r.mul(3.4);
+    const aRibbon1 = sin(at.x.mul(0.052).add(at.y.mul(0.028)).add(aWarp).add(aFlow));
+    const aRibbon2 = sin(at.x.mul(-0.036).add(at.y.mul(0.049)).sub(aWarp.mul(0.7)).sub(aFlow));
+    const aBand = smoothstep(0.12, 0.85, aRibbon1.mul(0.6).add(aRibbon2.mul(0.4)));
+    const aPalette = mix(
+      vec3(0.08, 1.05, 0.72),
+      vec3(0.46, 0.36, 1.18),
+      aRibbon2.mul(0.5).add(0.5),
+    );
+    const auroraVis = aBand.mul(mix(float(0.75), float(0.26), cover)).mul(this.#auroraStrength);
+    colour = mix(colour, aPalette, auroraVis.mul(0.58)).add(aPalette.mul(auroraVis).mul(0.28));
+
+    // 2. Stormpeak: molten volcanic caldera rifts glowing deep inside cloud gaps
+    //    and casting fiery amber-crimson under-lighting onto billowing ash rims.
+    const riftTex = texture(noise, at.mul(0.0036).add(vec2(0, atmosphere.time.mul(0.012)))).r;
+    const magmaVein = smoothstep(0.0, 0.14, abs(riftTex.sub(0.5))).oneMinus();
+    const emberPulse = sin(atmosphere.time.mul(1.15).add(positionWorld.x.mul(0.02)))
+      .mul(0.18)
+      .add(0.82);
+    const gapDepth = cover.oneMinus();
+    const underRim = smoothstep(0.22, 0.56, thickness).mul(
+      smoothstep(0.54, 0.78, thickness).oneMinus(),
+    );
+    const magmaGlow = mix(vec3(1.15, 0.24, 0.04), vec3(1.65, 0.68, 0.12), magmaVein);
+    colour = colour.add(
+      magmaGlow
+        .mul(gapDepth.mul(magmaVein.mul(0.75).add(0.14)).add(underRim.mul(0.22)))
+        .mul(emberPulse)
+        .mul(0.52)
+        .mul(this.#emberStrength),
+    );
+
+    // 3. Suncrest: warm gilded canyon-sun shimmer catching sunlit billow crests.
+    colour = colour.add(
+      vec3(1.05, 0.76, 0.34).mul(raised).mul(facing).mul(0.14).mul(this.#sunbeamStrength),
+    );
 
     // Far away the cloud melts into the sky, so the sheet has no visible edge.
     // The sheet lies at height 0, a plain number, which the haze needs to be

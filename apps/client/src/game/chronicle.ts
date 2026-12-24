@@ -675,6 +675,8 @@ export interface WardenChronicle {
   /** 7-Day Tribute streak tracking. */
   readonly lastTributeDay: string | null;
   readonly tributeStreak: number;
+  /** Calendar day (`YYYY-MM-DD`) on which Daily First-Victory 2x bonus was claimed. */
+  readonly firstWinDay: string | null;
   /** Lifetime counters for achievements. */
   readonly stats: {
     readonly totalRaids: number;
@@ -728,6 +730,7 @@ export interface RaidRewardReceipt {
   readonly oldLevel: number;
   readonly newLevel: number;
   readonly firstClearBonus: boolean;
+  readonly firstWinBonus: boolean;
   readonly newlyCompletedObjectives: readonly BonusObjectiveDef[];
   readonly comboBonusCrowns: number;
 }
@@ -820,6 +823,7 @@ export function emptyChronicle(dayKey: string = todayKey()): WardenChronicle {
     contractClaimed: [],
     lastTributeDay: null,
     tributeStreak: 0,
+    firstWinDay: null,
     stats: {
       totalRaids: 0,
       totalSigils: 0,
@@ -1152,6 +1156,11 @@ export function ensureContractDay(state: WardenChronicle, dayKey: string): Warde
   };
 }
 
+/** True when the player's Daily First-Victory 2x Starfire & XP bonus is still ready today. */
+export function hasDailyFirstWin(state: WardenChronicle, dayKey: string = todayKey()): boolean {
+  return state.firstWinDay !== dayKey;
+}
+
 /** Claims today's 7-Day Tribute Streak reward if not yet claimed today. */
 export function canClaimTribute(state: WardenChronicle, dayKey: string): boolean {
   return state.lastTributeDay !== dayKey;
@@ -1390,6 +1399,13 @@ export function recordRaidOutcome(
     crownsGained = Math.round(crownsGained * (1 + talentRank(state, 'van_titan') * 0.25));
   }
 
+  // Daily First-Victory 2x Starfire & Warden XP Bonus!
+  const firstWinBonus = outcome.sigils > 0 && state.firstWinDay !== outcome.dayKey;
+  if (firstWinBonus) {
+    xpGained *= 2;
+    crownsGained *= 2;
+  }
+
   const keysGained: Record<ChestTier, number> = { ironwood: 0, gilded: 0, mythic: 0 };
   let firstClearBonus = false;
   let firstCleared = state.firstCleared;
@@ -1494,6 +1510,7 @@ export function recordRaidOutcome(
     heroicStars,
     mythicStars,
     contractProgress,
+    firstWinDay: firstWinBonus ? outcome.dayKey : state.firstWinDay,
     stats: {
       totalRaids: state.stats.totalRaids + 1,
       totalSigils: state.stats.totalSigils + Math.max(0, outcome.sigils),
@@ -1513,6 +1530,7 @@ export function recordRaidOutcome(
     oldLevel,
     newLevel,
     firstClearBonus,
+    firstWinBonus,
     newlyCompletedObjectives,
     comboBonusCrowns,
   };
@@ -1772,6 +1790,10 @@ export function sanitiseChronicle(raw: unknown, dayKey: string = todayKey()): Wa
           ? r.lastTributeDay
           : null,
       tributeStreak: clampNonNegInt(r.tributeStreak, 7),
+      firstWinDay:
+        typeof r.firstWinDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.firstWinDay)
+          ? r.firstWinDay
+          : null,
       stats: {
         totalRaids: clampNonNegInt(rawStats.totalRaids),
         totalSigils: clampNonNegInt(rawStats.totalSigils),

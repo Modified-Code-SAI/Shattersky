@@ -401,6 +401,17 @@ export function App({ model, actions }: { model: UiModel; actions: UiActions }) 
           onComplete={() => actions.dismissStoryScene?.()}
         />
       ) : null}
+      {model.rewardToast !== undefined && model.rewardToast !== null ? (
+        <div class="panel reward-toast" role="status" aria-live="polite" data-testid="reward-toast">
+          <span class="reward-toast-glyph" aria-hidden="true">
+            ✦
+          </span>
+          <div class="reward-toast-copy">
+            <strong>{model.rewardToast.title}</strong>
+            <small>{model.rewardToast.detail}</small>
+          </div>
+        </div>
+      ) : null}
       {model.panel === 'community' ? (
         <CommunityModal
           community={model.community}

@@ -31,6 +31,7 @@ import {
 import {
   availableTalentPoints,
   emptyChronicle,
+  hasDailyFirstWin,
   todayKey,
   unclaimedRewardCount,
   wardenLevelSummary,
@@ -645,6 +646,7 @@ export const MainMenu = memo(function MainMenu({
   const paragonRank = masterySummaryFor(mastery, paragon).rank;
   const wardenLevel = wardenLevelSummary(chronicle.xp);
   const talentPts = availableTalentPoints(chronicle);
+  const firstWinReady = hasDailyFirstWin(chronicle, todayKey());
   const vaultBadges = Math.max(
     0,
     unclaimedRewardCount(chronicle, todayKey(), campaignStars, campaignBosses, campaignIslands) -
@@ -679,7 +681,14 @@ export const MainMenu = memo(function MainMenu({
             onClick={() => toggleTab('play')}
             data-testid="menu-nav-play"
           >
-            <span class="blade-title">Play</span>
+            <span class="blade-title">
+              Play
+              {firstWinReady ? (
+                <span class="blade-badge first-win-badge" data-testid="first-win-badge">
+                  2× First Win
+                </span>
+              ) : null}
+            </span>
             <small>Quick Raid, Skirmish, FFA &amp; 2v2</small>
           </button>
           <button

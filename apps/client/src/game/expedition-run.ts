@@ -89,9 +89,10 @@ function sanitiseRelicIds(
   return clean;
 }
 
-/** Derives a deterministic u32 stage seed from the run's base seed and 1-based stage index. */
+/** Derives a deterministic u32 stage seed from the run's base seed and 1-based stage index (supports Endless Stages 6+). */
 export function stageSeedOf(runSeed: number, stage: number): number {
-  const offset = Math.max(0, clampInt(stage, 1, EXPEDITION_MAX_STAGES) - 1);
+  const safeStage = Number.isFinite(stage) ? Math.max(1, Math.trunc(stage)) : 1;
+  const offset = safeStage - 1;
   return ((runSeed >>> 0) + Math.imul(offset, 0x9e3779b1)) >>> 0;
 }
 
@@ -120,22 +121,45 @@ export function createExpeditionRun(options: CreateExpeditionRunOptions): Expedi
   };
 }
 
-/** Returns the static stage definition (biome, topology, boss, mutators) for `run.stage`. */
+/** Returns the static stage definition (biome, topology, boss, mutators) for `run.stage` (cycles cleanly for Endless 6+). */
 export function currentStageSpec(run: ExpeditionRun): ExpeditionStageSpec {
-  const index = clampInt(run.stage, 1, EXPEDITION_STAGE_SPECS.length) - 1;
+  const safeStage = Number.isFinite(run.stage) ? Math.max(1, Math.trunc(run.stage)) : 1;
+  const index = (safeStage - 1) % EXPEDITION_STAGE_SPECS.length;
   return EXPEDITION_STAGE_SPECS[index]!;
 }
 
-/** Builds a deterministic, `createSim`-valid `MatchSetup` for the current stage of `run`. */
+/** Builds a deterministic, `createSim`-valid `MatchSetup` for the current stage of `run` (including Endless 6+). */
 export function buildStageSetup(run: ExpeditionRun): MatchSetup {
-  return createExpeditionStageSetup({
-    seed: stageSeedOf(run.seed, run.stage),
-    stage: run.stage,
+  const safeStage = Number.isFinite(run.stage) ? Math.max(1, Math.trunc(run.stage)) : 1;
+  const simStage =
+    safeStage <= EXPEDITION_MAX_STAGES ? safeStage : ((safeStage - 1) % EXPEDITION_MAX_STAGES) + 1;
+  const base = createExpeditionStageSetup({
+    seed: stageSeedOf(run.seed, safeStage),
+    stage: simStage,
     coop: run.coop,
     relicIds: run.activeRelics,
     paragon: run.paragon,
     partnerParagon: run.partnerParagon,
   });
+  if (safeStage <= EXPEDITION_MAX_STAGES) return base;
+  // Endless Sky-Ascension (Stage 6+): escalate Apex mutators for relentless endgame replayability.
+  const mutators = [...(base.mutators ?? [])];
+  if (!mutators.includes('overchargedSpires')) mutators.push('overchargedSpires');
+  if (!mutators.includes('bossEnrage')) mutators.push('bossEnrage');
+  return { ...base, mutators };
+}
+
+/** Transitions a Stage 5+ victory run into the next Endless Sky-Ascension stage (`Stage 6, 7, 8...`). */
+export function ascendEndless(run: ExpeditionRun): ExpeditionRun {
+  if (run.status !== 'victory') return run;
+  const nextStage = run.stage + 1;
+  return {
+    ...run,
+    stage: nextStage,
+    maxStages: Math.max(run.maxStages, nextStage),
+    pendingChoices: [],
+    status: 'active',
+  };
 }
 
 /**

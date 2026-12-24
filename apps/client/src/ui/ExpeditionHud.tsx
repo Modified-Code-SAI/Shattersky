@@ -14,6 +14,7 @@ import {
 } from '@shattersky/data';
 import type { ExpeditionStateView } from '@shattersky/protocol';
 import { memo } from 'preact/compat';
+import { factionResonances } from '../game/chronicle.ts';
 import type { UiActions } from './actions.ts';
 import { BrassCrest, CornerFiligree } from './Filigree.tsx';
 import { roman } from './format.ts';
@@ -141,7 +142,13 @@ export const ExpeditionHud = memo(function ExpeditionHud({
   const hud = expedition as ExpeditionHudModel;
   const meta = expeditionStageMeta(hud.stage, hud.maxStages, hud.biome, hud.topology);
   const activeRelics = resolveRelicList(hud.activeRelics);
+  const activeResonances = factionResonances(hud.activeRelics);
   const choices = resolveRelicList(hud.pendingChoices);
+  const canAscendEndless =
+    hud.stageCleared === true &&
+    hud.stage >= hud.maxStages &&
+    choices.length === 0 &&
+    actions.ascendEndlessExpedition !== undefined;
 
   return (
     <>
@@ -181,6 +188,25 @@ export const ExpeditionHud = memo(function ExpeditionHud({
               </li>
             ))}
           </ul>
+        ) : null}
+        {activeResonances.length > 0 ? (
+          <div class="expedition-resonances" data-testid="expedition-resonances">
+            {activeResonances.map((res) => (
+              <span key={res.faction} class="expedition-res-chip" title={res.summary}>
+                ✦ {res.name}
+              </span>
+            ))}
+          </div>
+        ) : null}
+        {canAscendEndless ? (
+          <button
+            type="button"
+            class="primary expedition-endless-btn"
+            onClick={() => actions.ascendEndlessExpedition?.()}
+            data-testid="expedition-ascend-endless"
+          >
+            Ascend Endless (Stage {hud.stage + 1}) →
+          </button>
         ) : null}
       </aside>
 

@@ -67,12 +67,15 @@ import {
 import {
   CHRONICLE_STORAGE_KEY,
   CHEST_CATALOG,
+  achievementProgress,
   claimAchievement,
   claimBiomeMilestone,
   claimDailyContract,
   claimDailyTribute,
   craftRelic,
+  dailyContractsForDay,
   emptyChronicle,
+  ensureContractDay,
   investTalent,
   loadChronicle,
   markSceneSeen,
@@ -92,6 +95,7 @@ import {
 import { STORY_SCENES, storyMetaForMission, storySceneFor, type StoryScene } from './story.ts';
 import { CombatTextPool } from './combat-text.ts';
 import {
+  ascendEndless,
   createExpeditionRun,
   currentStageSpec,
   loadExpeditionBest,
@@ -447,6 +451,9 @@ export class Game implements UiActions {
   #comboCount = 0;
   #comboBest = 0;
   #comboUntil = 0;
+  #rewardToast: { readonly id: number; readonly title: string; readonly detail: string } | null =
+    null;
+  #rewardToastUntil = 0;
   /** True once a boss fortress has triggered its mid-battle breach callout. */
   #bossBreached = false;
   /** Currently active Community Stronghold being raided, or null. */
@@ -868,6 +875,14 @@ export class Game implements UiActions {
         this.#ceremonyUntil = time - this.#ceremonyUntil;
       } else if (time >= this.#ceremonyUntil) {
         this.#ceremony = null;
+        this.#dirty = true;
+      }
+    }
+    if (this.#rewardToast !== null) {
+      if (this.#rewardToastUntil < 0) {
+        this.#rewardToastUntil = time - this.#rewardToastUntil;
+      } else if (time >= this.#rewardToastUntil) {
+        this.#rewardToast = null;
         this.#dirty = true;
       }
     }
@@ -2248,14 +2263,39 @@ export class Game implements UiActions {
             );
             this.#expeditionBest = saveExpeditionBest(this.#store, this.#expedition);
             if (this.#expedition.status === 'victory') {
+              const endlessStage = this.#expedition.stage > 5;
               this.#ceremony = {
                 id: this.#nextBannerId++,
                 kind: 'ascension',
-                title: 'SKY-EXPEDITION CONQUERED',
-                subtitle: 'All 5 Sky-Titan fortresses vanquished!',
+                title: endlessStage
+                  ? `ENDLESS STAGE ${this.#expedition.stage} CONQUERED`
+                  : 'SKY-EXPEDITION CONQUERED',
+                subtitle: endlessStage
+                  ? 'Ascend further to test your fleet against Apex Titans!'
+                  : 'All 5 Sky-Titan fortresses vanquished — Endless Ascension unlocked!',
               };
               this.#ceremonyUntil = this.#clockNow + 3600;
-              this.#pushFeed('Sky-Expedition Victory — All 5 Stages Cleared!', 'sigil', '★');
+              this.#pushFeed(
+                endlessStage
+                  ? `Endless Stage ${this.#expedition.stage} Cleared!`
+                  : 'Sky-Expedition Victory — All 5 Stages Cleared!',
+                'sigil',
+                '★',
+              );
+              if (endlessStage && this.#expedition.stage % 3 === 0) {
+                this.#chronicle = {
+                  ...this.#chronicle,
+                  keys: {
+                    ...this.#chronicle.keys,
+                    mythic: this.#chronicle.keys.mythic + 1,
+                  },
+                };
+                saveChronicle(this.#store, this.#chronicle);
+                this.#showRewardToast(
+                  `Endless Milestone · Stage ${this.#expedition.stage}`,
+                  'Earned +1 Mythic Vault Key!',
+                );
+              }
             } else {
               this.#pushFeed(
                 `Stage ${this.#expedition.stage} Cleared — Draft a Relic!`,
@@ -3092,6 +3132,7 @@ export class Game implements UiActions {
       vaultReveal: this.#vaultReveal,
       activeCampaignDifficulty: this.#activeCampaignDifficulty,
       lastRaidReceipt: this.#lastRaidReceipt,
+      rewardToast: this.#rewardToast,
       comboChain:
         inMatch && watching === null && this.#comboCount >= 2
           ? {
@@ -3711,6 +3752,26 @@ export class Game implements UiActions {
       }
       this.#dirty = true;
     }
+  }
+
+  ascendEndlessExpedition(): void {
+    if (this.#expedition === null || this.#expedition.status !== 'victory') return;
+    const nextRun = ascendEndless(this.#expedition);
+    this.#expedition = nextRun;
+    const spec = currentStageSpec(nextRun);
+    this.#stage.setBiome?.(spec.biomeId);
+    this.#sounds?.setBiome?.(spec.biomeId);
+    this.#sounds?.playStinger?.('ascended');
+    this.#start(expeditionScenario(nextRun, 'master'), 'raid', false);
+    this.#warBanner = {
+      id: this.#nextBannerId++,
+      kicker: 'ENDLESS SKY-ASCENSION',
+      title: `Stage ${nextRun.stage} · ${spec.name}`,
+      detail: 'Overcharged Spires + Boss Enrage · Mythic Key every 3 Endless Stages',
+      tone: 'gold',
+    };
+    this.#warBannerUntil = this.#clockNow > 0 ? this.#clockNow + 3800 : -3800;
+    this.#dirty = true;
   }
 
   claimWorldEvent(eventId: number): void {
@@ -4621,6 +4682,22 @@ export class Game implements UiActions {
 
     // Always grant Chronicle progression (except zero-sigil retreats in skirmish to prevent farming).
     if (!(this.#scenario.kind === 'skirmish' && sigils <= 0)) {
+      const day = todayKey();
+      const beforeSynced = ensureContractDay(this.#chronicle, day);
+      const beforeStars = totalCampaignStars(this.#account.campaign);
+      const beforeBosses = bossesDefeated(this.#account.campaign);
+      const beforeIslands = Object.values(this.#account.campaign.stars).filter((s) => s > 0).length;
+      const beforeDoneAch = new Set(
+        achievementProgress(beforeSynced, beforeStars, beforeBosses, beforeIslands)
+          .filter((a) => a.completed)
+          .map((a) => a.id),
+      );
+      const beforeDoneContracts = new Set(
+        dailyContractsForDay(day)
+          .filter((c) => (beforeSynced.contractProgress[c.id] ?? 0) >= c.goal)
+          .map((c) => c.id),
+      );
+
       const receipt = recordRaidOutcome(this.#chronicle, {
         mode,
         missionId: mission?.id ?? null,
@@ -4632,15 +4709,63 @@ export class Game implements UiActions {
         maxComboChain: this.#comboBest,
         defeatedBoss: bossDefeatedInRaid,
         stageCleared: this.#expedition !== null && sigils > 0,
-        dayKey: todayKey(),
+        dayKey: day,
       });
       this.#chronicle = receipt.next;
       this.#lastRaidReceipt = receipt;
       saveChronicle(this.#store, this.#chronicle);
+
+      const projectedStars =
+        mission !== null
+          ? beforeStars + Math.max(0, sigils - (this.#account.campaign.stars[mission.id] ?? 0))
+          : beforeStars;
+      const projectedBosses =
+        mission !== null &&
+        mission.isBoss &&
+        sigils > 0 &&
+        (this.#account.campaign.stars[mission.id] ?? 0) === 0
+          ? beforeBosses + 1
+          : beforeBosses;
+      const projectedIslands =
+        mission !== null && sigils > 0 && (this.#account.campaign.stars[mission.id] ?? 0) === 0
+          ? beforeIslands + 1
+          : beforeIslands;
+      const newAch = achievementProgress(
+        this.#chronicle,
+        projectedStars,
+        projectedBosses,
+        projectedIslands,
+      ).find((a) => a.completed && !beforeDoneAch.has(a.id));
+      const newContract = dailyContractsForDay(day).find(
+        (c) =>
+          (this.#chronicle.contractProgress[c.id] ?? 0) >= c.goal && !beforeDoneContracts.has(c.id),
+      );
+
       if (receipt.leveledUp) {
         this.#sounds?.playStinger?.('ascended');
         this.#say(
           `Warden Level Up! Reached Lv. ${receipt.newLevel} (+1 Talent Point, +1 Gilded Key!)`,
+        );
+        this.#showRewardToast(
+          `Warden Level ${receipt.newLevel} Reached!`,
+          '+1 Talent Point · +1 Gilded Vault Key unlocked',
+        );
+      } else if (newAch !== undefined) {
+        this.#sounds?.playStinger?.('ascended');
+        this.#showRewardToast(
+          `Trophy Unlocked: ${newAch.title}`,
+          `Claim +${newAch.crowns} Crowns in Vault → Trophies`,
+        );
+      } else if (newContract !== undefined) {
+        this.#sounds?.playStinger?.('ascended');
+        this.#showRewardToast(
+          `Sky-Contract Complete: ${newContract.title}`,
+          `Claim +${newContract.crowns} Crowns in Vault → Contracts`,
+        );
+      } else if (receipt.firstWinBonus) {
+        this.#showRewardToast(
+          'Daily First-Victory 2× Triggered!',
+          `+${receipt.xpGained} XP · +${receipt.crownsGained} Crowns · +${receipt.dustGained} Dust`,
         );
       }
       this.#dirty = true;
@@ -4677,6 +4802,12 @@ export class Game implements UiActions {
     // Proving Ground, Community Stronghold, Home Citadel, or successful skirmish raids award Mastery XP.
     const xp = 45 + sigils * 35;
     this.#awardActiveParagonXp(xp);
+  }
+
+  #showRewardToast(title: string, detail: string, durationMs = 4600): void {
+    this.#rewardToast = { id: this.#nextBannerId++, title, detail };
+    this.#rewardToastUntil = this.#clockNow > 0 ? this.#clockNow + durationMs : -durationMs;
+    this.#dirty = true;
   }
 
   #awardActiveParagonXp(xp: number): void {

@@ -486,6 +486,11 @@ export function RaidHud({
                   <span class="loot-pill key mythic">+{receipt.keysGained.mythic} Mythic Key</span>
                 ) : null}
               </div>
+              {receipt.firstWinBonus ? (
+                <p class="small result-bonus-note" data-testid="result-first-win">
+                  ★ Daily First-Victory 2× Starfire &amp; XP Bonus Applied!
+                </p>
+              ) : null}
               {receipt.firstClearBonus ? (
                 <p class="small result-bonus-note">✦ First-Clear Island Treasury Claimed!</p>
               ) : null}

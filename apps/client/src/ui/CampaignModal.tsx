@@ -18,6 +18,8 @@ import {
 } from '../game/campaign.ts';
 import {
   emptyChronicle,
+  hasDailyFirstWin,
+  todayKey,
   type CampaignDifficulty,
   type WardenChronicle,
 } from '../game/chronicle.ts';
@@ -178,7 +180,14 @@ export const CampaignModal = memo(function CampaignModal({
           <span class="dim small">
             {act.roman} · {biomeMeta.name}
           </span>
-          <span>{act.title}</span>
+          <span>
+            {act.title}
+            {hasDailyFirstWin(chronicle, todayKey()) ? (
+              <span class="first-win-pill" style={{ marginLeft: '0.45rem' }}>
+                2× First Win
+              </span>
+            ) : null}
+          </span>
         </div>
       </div>
 

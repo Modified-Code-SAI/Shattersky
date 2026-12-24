@@ -24,6 +24,7 @@ import {
   factionResonances,
   forgeRankOf,
   forgeUpgradeCost,
+  hasDailyFirstWin,
   investTalent,
   openVaultChest,
   recordRaidOutcome,
@@ -140,6 +141,9 @@ describe('Warden Chronicle RPG progression & economy', () => {
     });
 
     expect(receipt.firstClearBonus).toBe(true);
+    expect(receipt.firstWinBonus).toBe(true);
+    expect(hasDailyFirstWin(receipt.next, DAY)).toBe(false);
+    expect(hasDailyFirstWin(receipt.next, '2026-12-25')).toBe(true);
     expect(receipt.newlyCompletedObjectives).toHaveLength(3);
     expect(receipt.comboBonusCrowns).toBeGreaterThan(0);
     expect(receipt.xpGained).toBeGreaterThan(150);

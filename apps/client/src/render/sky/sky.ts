@@ -7,7 +7,20 @@
  * from the sky and its reflections, so shadows are filled with sky blue and
  * metal mirrors the clouds.
  */
-import { max, mix, normalize, positionLocal, smoothstep, texture, vec2 } from 'three/tsl';
+import {
+  abs,
+  clamp,
+  max,
+  mix,
+  normalize,
+  positionLocal,
+  sin,
+  smoothstep,
+  texture,
+  uniform,
+  vec2,
+  vec3,
+} from 'three/tsl';
 import {
   BackSide,
   IcosahedronGeometry,
@@ -36,6 +49,8 @@ export class Sky {
   readonly #lightDome: Mesh;
   readonly #visibleMaterial: MeshBasicNodeMaterial;
   readonly #lightingMaterial: MeshBasicNodeMaterial;
+  readonly #auroraStrength = uniform(0);
+  readonly #emberStrength = uniform(0);
   #target: CubeRenderTarget | null = null;
   #size = 0;
 
@@ -71,10 +86,49 @@ export class Sky {
       .mul(smoothstep(0.18, 0.55, direction.y))
       .mul(smoothstep(0.55, 0.88, atmosphere.skyLight).oneMinus())
       .mul(cover.oneMinus());
+
+    // Frostspire undulating Aurora Borealis curtains high in the glacial sky dome.
+    const auroraPhase = direction.x
+      .mul(3.4)
+      .add(direction.z.mul(1.8))
+      .add(atmosphere.time.mul(0.16));
+    const auroraWave = sin(auroraPhase)
+      .mul(0.55)
+      .add(sin(auroraPhase.mul(2.1).sub(atmosphere.time.mul(0.11))).mul(0.45));
+    const auroraBand = smoothstep(0.1, 0.52, direction.y)
+      .mul(smoothstep(0.55, 0.92, direction.y).oneMinus())
+      .mul(smoothstep(0.08, 0.88, abs(auroraWave)));
+    const auroraTex: Node<'vec4'> = texture(
+      noise,
+      vec2(direction.x.mul(0.65).add(atmosphere.time.mul(0.008)), direction.y.mul(0.9)),
+    );
+    const auroraIntensity = auroraBand
+      .mul(smoothstep(0.32, 0.78, auroraTex.r))
+      .mul(this.#auroraStrength)
+      .mul(cover.mul(0.5).oneMinus());
+    const auroraCol = mix(
+      vec3(0.16, 0.95, 0.68),
+      vec3(0.45, 0.52, 1.0),
+      clamp(direction.y.mul(1.7).sub(0.15), 0, 1),
+    );
+
+    // Stormpeak volcanic caldera ember under-glow pulsing along the cloud horizon.
+    const emberPulse = sin(atmosphere.time.mul(0.85).add(direction.x.mul(2.6)))
+      .mul(0.18)
+      .add(0.82);
+    const emberBand = smoothstep(0.0, 0.24, direction.y.add(0.08))
+      .mul(smoothstep(0.12, 0.44, direction.y).oneMinus())
+      .mul(smoothstep(0.36, 0.82, broad.g))
+      .mul(emberPulse)
+      .mul(this.#emberStrength);
+    const emberCol = vec3(1.15, 0.32, 0.08);
+
     const skyBase = atmosphere
       .sky(direction, { sunDisc: true })
-      .add(atmosphere.cloudLight.rgb.mul(starMask).mul(1.8));
-    visible.colorNode = mix(skyBase, cloud, cover);
+      .add(atmosphere.cloudLight.rgb.mul(starMask).mul(1.8))
+      .add(auroraCol.mul(auroraIntensity).mul(0.62))
+      .add(emberCol.mul(emberBand).mul(0.42));
+    visible.colorNode = mix(skyBase, cloud.add(emberCol.mul(emberBand).mul(0.18)), cover);
     this.dome = new Mesh(new IcosahedronGeometry(DOME_RADIUS, 5), visible);
     this.dome.name = 'sky';
     this.dome.frustumCulled = false;
@@ -91,6 +145,12 @@ export class Sky {
     lighting.colorNode = mix(sky, cloudFloor, smoothstep(-0.25, 0.02, direction.y).oneMinus());
     this.#lightDome = new Mesh(new IcosahedronGeometry(10, 4), lighting);
     this.#lightScene.add(this.#lightDome);
+  }
+
+  /** Activates biome-signature sky phenomena (Frostspire Aurora, Stormpeak volcanic glow). */
+  setBiomePhenomena(biome: string): void {
+    this.#auroraStrength.value = biome === 'frostspire' ? 1 : 0;
+    this.#emberStrength.value = biome === 'stormpeak' ? 1 : 0;
   }
 
   /** Keeps the dome centred on the camera so its edge can never be reached. */

@@ -252,6 +252,8 @@ export interface UiActions {
   claimBiomeMilestone?(milestoneId: string): void;
   /** Claims a completed Warden Trophy Hall achievement reward. */
   claimAchievement?(achievementId: string): void;
+  /** Continues a victorious 5-stage Sky-Expedition into Endless Sky-Ascension (Stage 6+). */
+  ascendEndlessExpedition?(): void;
 
   // Settings
   changeSetting<K extends keyof Settings>(key: K, value: Settings[K]): void;

@@ -1262,4 +1262,10 @@ export interface UiModel {
     readonly alreadyClaimed: boolean;
     readonly detail?: string;
   }[];
+  /** Non-blocking gilded toast when a Trophy, Daily Contract, or Level-Up unlocks. */
+  readonly rewardToast?: {
+    readonly id: number;
+    readonly title: string;
+    readonly detail: string;
+  } | null;
 }
