@@ -13,6 +13,7 @@ import {
   attribute,
   cameraViewMatrix,
   clamp,
+  cos,
   dot,
   float,
   max,
@@ -244,6 +245,7 @@ export class Sunbeams {
     const edgeFade: FloatNode = pow(max(facing, 1e-5), float(2.2));
 
     // Smooth vertical fade at both top and bottom so no flat cap boundary ever reads.
+    const u: FloatNode = uv().x;
     const v: FloatNode = uv().y;
     const verticalFade: FloatNode = smoothstep(0.0, 0.28, v).mul(
       smoothstep(0.56, 1.0, v).oneMinus(),
@@ -259,6 +261,36 @@ export class Sunbeams {
     const phase: FloatNode = attribute('beamPhase', 'float');
     const shimmer: FloatNode = sin(atmosphere.time.mul(0.42).add(phase)).mul(0.18).add(0.82);
 
+    // 0-draw-call cathedral crepuscular ray striations & drifting illuminated motes inside each shaft.
+    const rayRibbonA: FloatNode = sin(u.mul(Math.PI * 6).add(phase.mul(2.1)))
+      .mul(0.5)
+      .add(0.5);
+    const rayRibbonB: FloatNode = sin(
+      u
+        .mul(Math.PI * 10)
+        .sub(atmosphere.time.mul(0.24))
+        .add(phase.mul(1.3)),
+    )
+      .mul(0.5)
+      .add(0.5);
+    const striation: FloatNode = mix(
+      float(0.64),
+      float(1.18),
+      rayRibbonA.mul(0.65).add(rayRibbonB.mul(0.35)),
+    );
+
+    const moteWaveA: FloatNode = sin(v.mul(22).sub(atmosphere.time.mul(0.58)).add(phase.mul(3.1)));
+    const moteWaveB: FloatNode = cos(
+      u
+        .mul(Math.PI * 14)
+        .add(v.mul(8.5))
+        .add(atmosphere.time.mul(0.32)),
+    );
+    const moteCore: FloatNode = pow(max(moteWaveA.mul(moteWaveB), 1e-5), float(6.0));
+    const moteSparkle: FloatNode = moteCore
+      .mul(smoothstep(0.08, 0.34, v))
+      .mul(smoothstep(0.62, 0.96, v).oneMinus());
+
     const baseTint: Vec3Node = mix(atmosphere.sunColour.rgb, atmosphere.horizon.rgb, 0.2);
     const auroraShift: FloatNode = sin(atmosphere.time.mul(0.55).add(phase.mul(1.7)))
       .mul(0.5)
@@ -266,12 +298,13 @@ export class Sunbeams {
     const auroraTint: Vec3Node = mix(vec3(0.16, 0.96, 0.72), vec3(0.42, 0.44, 1.05), auroraShift);
     const biomeColor: Vec3Node = mix(this.#biomeTint, auroraTint, this.#auroraMode);
     const tint: Vec3Node = mix(baseTint, biomeColor, this.#biomeTintMix);
-    material.colorNode = tint;
+    material.colorNode = tint.mul(float(1.0).add(moteSparkle.mul(0.55)));
     material.opacityNode = edgeFade
       .mul(verticalFade)
       .mul(elevationFade)
       .mul(intensityScale)
       .mul(shimmer)
+      .mul(striation.add(moteSparkle.mul(0.32)))
       .mul(this.#biomeGain);
     return material;
   }

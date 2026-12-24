@@ -49,6 +49,7 @@ import {
   matchesCodexQuery,
   matchesCodexTier,
 } from './codex-filter.ts';
+import { invocationRankStats } from './forge-stats.ts';
 import { roman } from './format.ts';
 import { Modal } from './Menus.tsx';
 import { Portrait } from './Portrait.tsx';
@@ -442,10 +443,12 @@ function StructuresTab({
 }
 
 function InvocationsTab({
+  chronicle,
   query,
   tier,
   onReset,
 }: {
+  chronicle: WardenChronicle;
   query: string;
   tier: AscensionTier | null;
   onReset: () => void;
@@ -470,22 +473,40 @@ function InvocationsTab({
         <section class="codex-group">
           <h3>Raid Invocations</h3>
           <div class="codex-grid codex-structures-grid">
-            {invocations.map((inv) => (
-              <article key={inv.id} class="codex-card compact">
-                <div class="codex-title">
-                  <h4>
-                    {inv.name} <span class="codex-tier">{tierBadge(inv.unlockTier)}</span>
-                  </h4>
-                  <p class="codex-stats">
-                    {costLine(inv.cost)} · {Math.round(inv.prepareMs / 1000)}s prepare
-                    {inv.durationMs === undefined ? '' : ` · ${Math.round(inv.durationMs / 1000)}s`}
+            {invocations.map((inv) => {
+              const rank = forgeRankOf(chronicle, inv.id);
+              const maxRank = Math.min(MAX_FORGE_RANK, 1 + (inv.upgrades?.length ?? 0));
+              const scaledStats = invocationRankStats(inv, rank);
+              return (
+                <article
+                  key={inv.id}
+                  class="codex-card compact"
+                  data-testid={`codex-invocation-${inv.id}`}
+                >
+                  <div class="codex-head">
+                    <Portrait id={inv.id} />
+                    <div class="codex-title">
+                      <h4>
+                        {inv.name} <span class="codex-tier">{tierBadge(inv.unlockTier)}</span>{' '}
+                        <span
+                          class={`codex-forge-pill${rank >= maxRank ? ' maxed' : rank > 1 ? ' forged' : ''}`}
+                          data-testid={`codex-forge-rank-${inv.id}`}
+                        >
+                          Forge R{rank}
+                        </span>
+                      </h4>
+                      <p class="codex-stats">
+                        {scaledStats} · {costLine(inv.cost)} · {Math.round(inv.prepareMs / 1000)}s
+                        prep
+                      </p>
+                    </div>
+                  </div>
+                  <p class="small">
+                    {INVOCATION_NOTES[inv.id] ?? 'Cast from your skyship during an active raid.'}
                   </p>
-                </div>
-                <p class="small">
-                  {INVOCATION_NOTES[inv.id] ?? 'Cast from your skyship during an active raid.'}
-                </p>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         </section>
       )}
@@ -494,12 +515,22 @@ function InvocationsTab({
           <h3>Warden Defense Powers</h3>
           <div class="codex-grid codex-structures-grid">
             {wardens.map((power) => (
-              <article key={power.id} class="codex-card compact">
-                <div class="codex-title">
-                  <h4>{power.name}</h4>
-                  <p class="codex-stats">
-                    {costLine(power.cost)} · {Math.round(power.cooldownMs / 1000)}s cooldown
-                  </p>
+              <article
+                key={power.id}
+                class="codex-card compact"
+                data-testid={`codex-warden-${power.id}`}
+              >
+                <div class="codex-head">
+                  <Portrait id={power.id} />
+                  <div class="codex-title">
+                    <h4>{power.name}</h4>
+                    <p class="codex-stats">
+                      {costLine(power.cost)} · {Math.round(power.cooldownMs / 1000)}s cooldown
+                      {power.durationMs === undefined
+                        ? ''
+                        : ` · ${Math.round(power.durationMs / 1000)}s`}
+                    </p>
+                  </div>
                 </div>
                 <p class="small">
                   {WARDEN_NOTES[power.id] ?? 'Used while defending your island from a raid.'}
@@ -926,7 +957,7 @@ export const CodexPanel = memo(function CodexPanel({
         ) : tab === 'structures' ? (
           <StructuresTab query={query} tier={tier} onReset={resetFilters} />
         ) : tab === 'invocations' ? (
-          <InvocationsTab query={query} tier={tier} onReset={resetFilters} />
+          <InvocationsTab chronicle={chronicle} query={query} tier={tier} onReset={resetFilters} />
         ) : tab === 'factions' ? (
           <FactionsTab query={query} onReset={resetFilters} />
         ) : tab === 'bosses' ? (

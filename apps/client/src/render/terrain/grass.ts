@@ -398,10 +398,11 @@ export class Grass {
     const shaded: Vec3Node = mix(tinted, tip, smoothstep(0.15, 1, up));
     material.colorNode = shaded;
     // Sunlight coming through the blades toward the camera makes them glow,
-    // plus subtle Stormpeak ember sparks and Frostspire frost glints at the very tips.
+    // plus subtle sunlit wind-wave crest sheen, Stormpeak embers, and Frostspire frost glints.
     const toCamera = normalize(cameraPosition.sub(positionWorld));
-    const through = pow(max(dot(toCamera, atmosphere.sunDirection.negate()), 0), 3);
+    const through = pow(max(dot(toCamera, atmosphere.sunDirection.negate()), 1e-5), 3);
     const tipBand = smoothstep(0.55, 0.98, up);
+    const windSheen = gustWave.mul(tipBand).mul(0.032);
     const emberTipGlow = vec3(1.2, 0.36, 0.08)
       .mul(emberBlade)
       .mul(tipBand)
@@ -414,7 +415,7 @@ export class Grass {
       .mul(0.24);
     material.emissiveNode = tinted
       .mul(atmosphere.sunLight)
-      .mul(through.mul(up).mul(0.04))
+      .mul(through.mul(up).mul(0.072).add(windSheen))
       .add(emberTipGlow)
       .add(frostGlint);
     material.roughnessNode = float(0.93);

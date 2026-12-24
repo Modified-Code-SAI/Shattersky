@@ -395,9 +395,7 @@ export const WarForgeModal = memo(function WarForgeModal({
                       data-testid={`forge-card-${inv.id}`}
                     >
                       <div class="forge-card-head">
-                        <div class="forge-inv-glyph" aria-hidden="true">
-                          ✧
-                        </div>
+                        <Portrait id={inv.id} />
                         <div class="forge-card-title">
                           <h3>{inv.name}</h3>
                           <p class="dim small">Tier {roman(inv.unlockTier)} Invocation</p>
