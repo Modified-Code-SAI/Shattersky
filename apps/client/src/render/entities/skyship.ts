@@ -8,7 +8,24 @@
  *
  * The ship is for the eye only. Nothing in the game depends on it.
  */
-import { attribute, texture, uv } from 'three/tsl';
+import {
+  abs,
+  attribute,
+  clamp,
+  color,
+  dot,
+  float,
+  max,
+  mix,
+  normalView,
+  positionLocal,
+  positionViewDirection,
+  pow,
+  smoothstep,
+  texture,
+  uniform,
+  uv,
+} from 'three/tsl';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -16,6 +33,7 @@ import {
   Group,
   Mesh,
   MeshStandardNodeMaterial,
+  type Texture,
   Vector3,
 } from 'three/webgpu';
 import type { WorldView } from '@shattersky/protocol';
@@ -54,6 +72,40 @@ const WHOLE = 1e6;
 const _cloth = new Color();
 const _engine = new Vector3();
 const _lantern = new Vector3();
+
+const _heroTeamSample = uniform(new Color());
+const _heroPulseSample = uniform(0);
+export type HeroTeamUniform = typeof _heroTeamSample;
+export type HeroPulseUniform = typeof _heroPulseSample;
+
+/**
+ * Builds the 0-draw-call TSL Flagship Skyship Hero Material: pairs the PBR hull
+ * texture with a sun-kissed gilded + team-heraldic Fresnel rim sheen and a
+ * pulsing cyan-gold Aether thruster bounce along the stern nacelle.
+ */
+export function createHeroSkyshipMaterial(
+  map: Texture | undefined,
+  teamColor: HeroTeamUniform,
+  pulse: HeroPulseUniform,
+): MeshStandardNodeMaterial {
+  const material = new MeshStandardNodeMaterial();
+  material.colorNode =
+    map !== undefined ? texture(map, uv()).rgb.mul(0.95) : attribute('color', 'vec3');
+  material.roughness = 0.62;
+  material.metalness = 0.28;
+
+  const ndotv = abs(dot(normalView, positionViewDirection));
+  const rim = pow(max(clamp(ndotv, 0, 1).oneMinus(), float(1e-5)), float(2.8));
+  const gildedRim = mix(color(0xffdf9e), teamColor.rgb, float(0.38)).mul(rim.mul(0.46));
+
+  // Soft Aether-cyan propulsion bounce washing the stern underside near ENGINE (z = -3.4).
+  const sternMask = smoothstep(float(0.6), float(3.8), positionLocal.z.negate());
+  const lowerMask = smoothstep(float(-2.2), float(0.8), positionLocal.y).oneMinus();
+  const engineBounce = color(0x6ce5ff).mul(sternMask.mul(lowerMask).mul(pulse).mul(0.55));
+
+  material.emissiveNode = gildedRim.add(engineBounce);
+  return material;
+}
 
 function shapeGeometry(shape: ShipShape): { geometry: BufferGeometry; colours: BufferAttribute } {
   const geometry = new BufferGeometry();
@@ -95,6 +147,8 @@ export class Skyship {
   #models: ModelLibrary | undefined;
   #heroMesh: Mesh | null = null;
   #heroMaterial: MeshStandardNodeMaterial | null = null;
+  readonly #heroTeamColor = uniform(new Color(0xf4cd78));
+  readonly #heroPulse = uniform(0.85);
   #requestedHero = false;
   #disposed = false;
   #island = -1;
@@ -242,6 +296,7 @@ export class Skyship {
         clothColour(TEAM_COLOURS[raider % TEAM_COLOURS.length] ?? 0xffffff, _cloth);
         paintCloth(this.#shape, _cloth);
         this.#colours.needsUpdate = true;
+        this.#heroTeamColor.value.copy(_cloth);
       }
       // A ship that was already there when the island came on screen is simply there.
       if (this.#first) this.#away = 0;
@@ -266,6 +321,7 @@ export class Skyship {
 
     // Counter-rotating propellers spin faster while cruising and hum steadily at station.
     const thrust = 0.55 + this.#away * 0.45;
+    this.#heroPulse.value = (0.72 + Math.sin(time * 4.4) * 0.18) * thrust;
     this.#rotorAngle += seconds * (7.5 + this.#away * 12);
     this.#portRotor.rotation.z = this.#rotorAngle;
     this.#starboardRotor.rotation.z = -this.#rotorAngle;
@@ -374,11 +430,7 @@ export class Skyship {
 
   #attachHero(hero: ConvertedSkyship): void {
     this.#detachHero();
-    const material = new MeshStandardNodeMaterial();
-    material.colorNode =
-      hero.map !== undefined ? texture(hero.map, uv()).rgb.mul(0.95) : attribute('color', 'vec3');
-    material.roughness = 0.72;
-    material.metalness = 0.22;
+    const material = createHeroSkyshipMaterial(hero.map, this.#heroTeamColor, this.#heroPulse);
     const mesh = new Mesh(hero.geometry, material);
     mesh.name = 'skyship:hero';
     mesh.castShadow = true;
@@ -387,6 +439,8 @@ export class Skyship {
     this.#heroMesh = mesh;
     this.#heroMaterial = material;
     this.#setStandInVisible(false);
+    // Keep the animated Aether crystal thruster ring visible and spinning behind the hero stern!
+    this.#thrusterRing.visible = true;
   }
 
   #detachHero(): void {

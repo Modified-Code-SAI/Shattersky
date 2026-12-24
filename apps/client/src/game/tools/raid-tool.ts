@@ -122,6 +122,7 @@ export class RaidTool implements Tool {
   #armed: Armed | null = null;
   #aim: Aim | null = null;
   #hover: GroundPoint | null = null;
+  #hoveredStructureId: number | null = null;
 
   constructor(host: ToolHost) {
     this.#host = host;
@@ -130,6 +131,11 @@ export class RaidTool implements Tool {
   /** What is in hand. */
   get armed(): Armed | null {
     return this.#armed;
+  }
+
+  /** Enemy structure currently under the pointer during a raid, or null. */
+  get hoveredStructureId(): number | null {
+    return this.#hoveredStructureId;
   }
 
   /** Raids have no pieces to turn. */
@@ -160,10 +166,33 @@ export class RaidTool implements Tool {
 
   hover(info: PointerInfo): void {
     this.#hover = info.ground;
+    const hit =
+      info.ground === null
+        ? null
+        : structureAt(
+            this.#host.session.sim.world,
+            this.#host.data,
+            this.#host.island.id,
+            info.ground,
+            {
+              viewer: this.#host.session.localPlayer,
+              standingOnly: true,
+              reach: 0.65,
+            },
+          );
+    const nextId = hit?.id ?? null;
+    if (nextId !== this.#hoveredStructureId) {
+      this.#hoveredStructureId = nextId;
+      this.#host.changed();
+    }
   }
 
   leave(): void {
     this.#hover = null;
+    if (this.#hoveredStructureId !== null) {
+      this.#hoveredStructureId = null;
+      this.#host.changed();
+    }
   }
 
   press(info: PointerInfo): void {

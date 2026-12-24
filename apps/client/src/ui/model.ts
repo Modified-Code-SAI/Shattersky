@@ -29,7 +29,7 @@ import type {
   WorldEventKind,
   WorldView,
 } from '@shattersky/protocol';
-import { computeIslandSynergies, type SynergyBadge } from '@shattersky/sim';
+import { computeIslandSynergies, elevationAtTile, type SynergyBadge } from '@shattersky/sim';
 import type { CaptionSpeaker } from '../audio/index.ts';
 import type { AccountModel } from '../account/account.ts';
 import type { CommunityModel } from '../account/community.ts';
@@ -102,6 +102,7 @@ import type { OnlineModel } from './online.ts';
 import { keyOf, paragonPowerCards, wouldTake, type PowerCardModel } from './powers.ts';
 import type { ReplayModel } from './replay.ts';
 import { signOf, type RoleSign } from './signs.ts';
+import { weaponLine } from './weapons.ts';
 import { skyChartOf, type SkyChartModel } from './sky-chart.ts';
 import { holdsFireOf, modesNote, modesOf, type ModesModel } from './structure-modes.ts';
 import type { WarBannerModel, WarOrderModel } from './war-orders.ts';
@@ -446,6 +447,20 @@ export interface RaidModel {
   readonly rallyFlareKey?: string;
   /** True while Paragon Follow-Cam (C) is engaged. */
   readonly followCam?: boolean;
+  /** Live tactical inspector card for the standing structure under the pointer. */
+  readonly hoverTarget?: RaidHoverInspectModel | null;
+}
+
+export interface RaidHoverInspectModel {
+  readonly id: number;
+  readonly name: string;
+  readonly level: number;
+  readonly category: StructureCategory;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly weapon: string | null;
+  readonly elevated: boolean;
+  readonly focus: number;
 }
 
 export interface RaidExtras {
@@ -456,6 +471,7 @@ export interface RaidExtras {
   readonly breakdown?: RaidBreakdownModel | null;
   readonly rallyFlareArmed?: boolean;
   readonly followCam?: boolean;
+  readonly hoveredStructureId?: number | null;
   /**
    * Asks the simulation whether it would take a command from the player right
    * now. Null means yes. A card is lit exactly when the game would act on it.
@@ -612,6 +628,46 @@ export function buildRaidModel(
     raid.rallyExpiresTick !== null &&
     raid.rallyExpiresTick > world.tick;
 
+  let hoverTarget: RaidHoverInspectModel | null = null;
+  if (
+    raid.phase !== 'ended' &&
+    extras.hoveredStructureId !== undefined &&
+    extras.hoveredStructureId !== null &&
+    island !== undefined
+  ) {
+    const hovered = world.structures.find(
+      (entry) =>
+        entry.id === extras.hoveredStructureId &&
+        entry.island === raid.island &&
+        entry.state !== 'destroyed' &&
+        !entry.hidden &&
+        entry.hp > 0,
+    );
+    if (hovered !== undefined) {
+      const def = data.structure(hovered.type);
+      if (def !== undefined) {
+        const elevated =
+          elevationAtTile(
+            island.topology ?? 'plateau',
+            island.sizeTiles,
+            hovered.tile.tx,
+            hovered.tile.ty,
+          ) === 1;
+        hoverTarget = {
+          id: hovered.id,
+          name: def.name,
+          level: hovered.level,
+          category: def.category,
+          hp: hovered.hp,
+          maxHp: hovered.maxHp,
+          weapon: weaponLine(def, hovered.level, hovered.mode),
+          elevated,
+          focus: hovered.focus,
+        };
+      }
+    }
+  }
+
   return {
     kind: extras.kind,
     phase: raid.phase,
@@ -637,6 +693,7 @@ export function buildRaidModel(
     ...(rallyFlareActive ? { rallyFlareActive: true } : {}),
     ...(rallyFlareKey === '' ? {} : { rallyFlareKey }),
     ...(extras.followCam === undefined ? {} : { followCam: extras.followCam }),
+    ...(hoverTarget !== null ? { hoverTarget } : {}),
   };
 }
 

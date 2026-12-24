@@ -3058,6 +3058,7 @@ export class Game implements UiActions {
               breakdown: raid.phase === 'ended' ? this.#recap.breakdownFor(raid.id) : null,
               rallyFlareArmed: armed?.kind === 'rallyFlare',
               followCam,
+              hoveredStructureId: this.#raidTool?.hoveredStructureId ?? null,
               check: (command) => this.#session.check(command),
             })
           : null,

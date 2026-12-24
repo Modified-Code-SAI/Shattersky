@@ -268,6 +268,34 @@ describe('the raid deck', () => {
       'All squads have landed. They fight on their own.',
     );
   });
+
+  it('populates the live tactical hover inspector for visible enemy structures and hides hidden traps', () => {
+    const { world, player, raid } = demo();
+    const target = world.structures.find((s) => s.island === raid.island && s.type === 'starheart');
+    expect(target).toBeDefined();
+    if (target === undefined) return;
+    const inspected = buildRaidModel(world, data, player, raid, {
+      ...WATCHING,
+      hoveredStructureId: target.id,
+    });
+    expect(inspected.hoverTarget).toMatchObject({
+      id: target.id,
+      name: 'Starheart',
+      category: 'core',
+      hp: target.hp,
+      maxHp: target.maxHp,
+    });
+    // Hidden structures (e.g. unsprung traps) must never leak into the raider hover inspector.
+    const hiddenWorld: WorldView = {
+      ...world,
+      structures: world.structures.map((s) => (s.id === target.id ? { ...s, hidden: true } : s)),
+    };
+    const hiddenModel = buildRaidModel(hiddenWorld, data, player, raid, {
+      ...WATCHING,
+      hoveredStructureId: target.id,
+    });
+    expect(hiddenModel.hoverTarget).toBeUndefined();
+  });
 });
 
 describe('the Paragon and the powers in the raid deck', () => {

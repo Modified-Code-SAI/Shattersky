@@ -11,6 +11,7 @@ import type { DataIndex } from '@shattersky/data';
 import type { IslandView, SimEvent, WorldView } from '@shattersky/protocol';
 import { cameraPosition, fog, length, positionWorld } from 'three/tsl';
 import {
+  Color,
   PerspectiveCamera,
   Plane,
   Quaternion,
@@ -78,6 +79,7 @@ import {
   type QualitySettings,
 } from './quality.ts';
 import { Atmosphere, relieveLight } from './sky/atmosphere.ts';
+import { applyBossAtmosphere, bossAtmosphereOf } from './sky/boss-atmosphere.ts';
 import { planBackdrop } from './sky/backdrop-plan.ts';
 import { FAR_DETAIL } from './sky/backdrop-shape.ts';
 import { Backdrop, createFarMaterial } from './sky/backdrop.ts';
@@ -296,6 +298,10 @@ export class Stage {
   readonly #weather = new WeatherSystem();
   readonly #atmosphere = new Atmosphere();
   readonly #light = new LightState();
+  #bossDrama = 0;
+  #bossVulnerable = 0;
+  readonly #bossTint = new Color(0x244c38);
+  readonly #bossTintTarget = new Color(0x244c38);
   readonly #sky: Sky;
   readonly #cloudSea: CloudSea;
   readonly #sunbeams: Sunbeams;
@@ -1044,6 +1050,13 @@ export class Stage {
    */
   prepare(world: WorldView, seconds: number, blend = 1): void {
     this.#latest = world;
+    const bossAtmo = bossAtmosphereOf(world, this.#viewedIsland);
+    const rate = Math.min(1, Math.max(0.02, seconds * 1.8));
+    this.#bossDrama += (bossAtmo.drama - this.#bossDrama) * rate;
+    this.#bossVulnerable +=
+      ((bossAtmo.vulnerable ? 1 : 0) - this.#bossVulnerable) * Math.min(1, seconds * 4.5);
+    this.#bossTintTarget.setHex(bossAtmo.tintHex);
+    this.#bossTint.lerp(this.#bossTintTarget, rate);
     this.#updateLight();
     if (this.#topology !== null && this.#viewedIsland !== null) {
       const viewed = world.islands.find((entry) => entry.id === this.#viewedIsland);
@@ -1677,6 +1690,14 @@ export class Stage {
   #updateLight(): void {
     sampleLight(this.#look, this.dayTime, this.#light);
     relieveLight(this.#light, this.#fogRelief);
+    applyBossAtmosphere(
+      this.#light,
+      this.#bossDrama,
+      this.#bossVulnerable,
+      this.#time,
+      this.#reducedMotion,
+      this.#bossTint,
+    );
     const flash = this.#reducedMotion ? this.#weather.flashBoost * 0.2 : this.#weather.flashBoost;
     if (flash > 0.005) {
       this.#light.sunIntensity += flash * 2.2;

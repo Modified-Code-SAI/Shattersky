@@ -765,6 +765,36 @@ export function RaidHud({
         </section>
       ) : (
         <section class="panel deck" aria-label="Your raid deck" data-testid="deck">
+          {model.hoverTarget !== undefined && model.hoverTarget !== null ? (
+            <aside class="raid-hover-inspect" data-testid="raid-hover-inspect" aria-live="polite">
+              <div class="raid-hover-head">
+                <strong>{model.hoverTarget.name}</strong>
+                <span class="raid-hover-lvl">Lv.{model.hoverTarget.level}</span>
+                {model.hoverTarget.elevated ? (
+                  <span class="raid-hover-badge high-ground">▲ High Ground +15%</span>
+                ) : null}
+                {model.hoverTarget.category === 'core' ? (
+                  <span class="raid-hover-badge core">★ Heartfall Target</span>
+                ) : null}
+                {model.hoverTarget.focus > 0 ? (
+                  <span class="raid-hover-badge focused">⚡ Focus ×{model.hoverTarget.focus}</span>
+                ) : null}
+              </div>
+              <div class="raid-hover-hp">
+                <span
+                  class={`raid-hover-bar ${hpTone(model.hoverTarget.hp / Math.max(1, model.hoverTarget.maxHp))}`}
+                >
+                  <Bar share={model.hoverTarget.hp / Math.max(1, model.hoverTarget.maxHp)} />
+                </span>
+                <span class="tabular small">
+                  {amount(model.hoverTarget.hp)} / {amount(model.hoverTarget.maxHp)} HP
+                </span>
+              </div>
+              {model.hoverTarget.weapon !== null ? (
+                <p class="raid-hover-weapon">{model.hoverTarget.weapon}</p>
+              ) : null}
+            </aside>
+          ) : null}
           <p class="hint" data-testid="hint">
             {model.hint}
           </p>
