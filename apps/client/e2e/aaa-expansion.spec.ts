@@ -211,6 +211,10 @@ test('Field Codex Saga & Lore Archive unlocks starter scrolls and plays Cutscene
   await page.getByTestId('menu-codex').click();
   await expect(page.getByTestId('codex')).toBeVisible();
   await expect(page.getByTestId('codex-perks-orrinVale')).toBeVisible();
+  await page.getByTestId('codex-tab-troops').click();
+  await expect(page.getByTestId('codex-forge-rank-kindling')).toContainText('Forge R1');
+  await page.getByTestId('codex-tab-bosses').click();
+  await expect(page.getByTestId('codex-boss-campaign-verdantWarden')).toBeVisible();
   await page.getByTestId('codex-tab-saga').click();
   await expect(page.getByTestId('codex-saga')).toBeVisible();
   await expect(page.getByTestId('codex-lore-lore_starhearts')).toContainText(

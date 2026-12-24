@@ -4864,6 +4864,59 @@ dl.keys dd {
   vertical-align: middle;
 }
 
+.codex-forge-pill {
+  display: inline-block;
+  margin-left: 0.28rem;
+  padding: 0.06rem 0.38rem;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  background: rgb(255 255 255 / 6%);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--ink-dim);
+  vertical-align: middle;
+}
+
+.codex-forge-pill.forged {
+  color: #f8e2a6;
+  background: rgb(244 205 120 / 18%);
+  border-color: rgb(244 205 120 / 50%);
+}
+
+.codex-forge-pill.maxed {
+  color: #161108;
+  background: linear-gradient(135deg, #f9dc84, #d99f3c);
+  border-color: transparent;
+}
+
+.boss-status-pill {
+  display: inline-block;
+  margin-left: 0.28rem;
+  padding: 0.06rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--boss-accent, #e8b44c) 18%, rgb(16 20 30 / 85%));
+  border: 1px solid color-mix(in srgb, var(--boss-accent, #e8b44c) 48%, transparent);
+  color: var(--ink);
+  vertical-align: middle;
+}
+
+.boss-status-pill.vanquished {
+  color: #161108;
+  background: linear-gradient(135deg, #f9dc84, #d99f3c);
+  border-color: transparent;
+}
+
+.boss-codex-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.28rem;
+}
+
 .codex-pick {
   flex: none;
   align-self: flex-start;

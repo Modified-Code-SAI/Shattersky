@@ -19,7 +19,12 @@ import {
   type UnitDef,
 } from '@shattersky/data';
 import { emptyCampaignProgress, type CampaignProgress } from '../game/campaign.ts';
-import { emptyChronicle, type WardenChronicle } from '../game/chronicle.ts';
+import {
+  MAX_FORGE_RANK,
+  emptyChronicle,
+  forgeRankOf,
+  type WardenChronicle,
+} from '../game/chronicle.ts';
 import {
   PARAGON_MASTERY_PERKS,
   emptyMasteryProgress,
@@ -280,10 +285,12 @@ function ParagonsTab({
 }
 
 function TroopsTab({
+  chronicle,
   query,
   tier,
   onReset,
 }: {
+  chronicle: WardenChronicle;
   query: string;
   tier: AscensionTier | null;
   onReset: () => void;
@@ -307,23 +314,32 @@ function TroopsTab({
     <div class="codex-grid codex-troops" data-testid="codex-troops">
       {items.map((unit: UnitDef) => {
         const about = aboutUnit(unit.id);
+        const rank = forgeRankOf(chronicle, unit.id);
+        const maxRank = Math.min(MAX_FORGE_RANK, unit.levels.length);
+        const curLv = unit.levels[Math.min(rank - 1, unit.levels.length - 1)] ?? unit.levels[0];
         const lv1 = unit.levels[0];
         const sign = signOf(unit);
         const statLine =
-          lv1 === undefined
+          curLv === undefined
             ? ''
             : unit.attack !== undefined
-              ? `${lv1.hp} HP · ${formatDps(lv1.damage, unit.attack.cooldownMs)}`
-              : lv1.heal !== undefined
-                ? `${lv1.hp} HP · Heals ${lv1.heal}`
-                : `${lv1.hp} HP`;
+              ? `${curLv.hp} HP · ${formatDps(curLv.damage, unit.attack.cooldownMs)}`
+              : curLv.heal !== undefined
+                ? `${curLv.hp} HP · Heals ${curLv.heal}`
+                : `${curLv.hp} HP`;
         return (
           <article key={unit.id} class="codex-card" data-testid={`codex-unit-${unit.id}`}>
             <div class="codex-head">
               <Portrait id={unit.id} sign={sign} />
               <div class="codex-title">
                 <h3>
-                  {unit.name} <span class="codex-tier">{tierBadge(unit.unlockTier)}</span>
+                  {unit.name} <span class="codex-tier">{tierBadge(unit.unlockTier)}</span>{' '}
+                  <span
+                    class={`codex-forge-pill${rank >= maxRank ? ' maxed' : rank > 1 ? ' forged' : ''}`}
+                    data-testid={`codex-forge-rank-${unit.id}`}
+                  >
+                    Forge R{rank}
+                  </span>
                 </h3>
                 <p class="codex-meta">
                   {unit.role} · Squad of {unit.squadSize} ·{' '}
@@ -561,7 +577,26 @@ function FactionsTab({ query, onReset }: { query: string; onReset: () => void })
   );
 }
 
-function BossesTab({ query, onReset }: { query: string; onReset: () => void }) {
+const BOSS_MISSION_MAP: Readonly<
+  Record<string, { readonly missionId: string; readonly actLabel: string }>
+> = {
+  verdantWarden: { missionId: 'hm-3', actLabel: 'Act I Boss' },
+  solarWyrm: { missionId: 'sc-3', actLabel: 'Act II Boss' },
+  glacialSovereign: { missionId: 'fs-3', actLabel: 'Act III Boss' },
+  tempestLeviathan: { missionId: 'sp-3', actLabel: 'Act IV Boss' },
+};
+
+function BossesTab({
+  campaign,
+  query,
+  onReset,
+  actions,
+}: {
+  campaign: CampaignProgress;
+  query: string;
+  onReset: () => void;
+  actions: UiActions;
+}) {
   const items = BOSS_TITANS.filter((boss: BossTitanDef) =>
     matchesCodexQuery(
       [
@@ -582,10 +617,13 @@ function BossesTab({ query, onReset }: { query: string; onReset: () => void }) {
         const weakPct = Math.round((boss.weakPointBonusPermille - 1000) / 10);
         const p2 = Math.round(boss.phase2ThresholdPermille / 10);
         const p3 = Math.round(boss.phase3ThresholdPermille / 10);
+        const meta = BOSS_MISSION_MAP[boss.id];
+        const stars = meta !== undefined ? (campaign.stars[meta.missionId] ?? 0) : 0;
+        const vanquished = stars > 0;
         return (
           <article
             key={boss.id}
-            class="codex-card boss-entry"
+            class={`codex-card boss-entry${vanquished ? ' vanquished' : ''}`}
             style={{ '--boss-accent': boss.accentHex }}
             data-testid={`codex-boss-${boss.id}`}
           >
@@ -596,7 +634,10 @@ function BossesTab({ query, onReset }: { query: string; onReset: () => void }) {
               <div class="codex-title">
                 <h3>
                   {boss.name}{' '}
-                  <span class="codex-tier">{BIOME_NAMES[boss.biome] ?? boss.biome}</span>
+                  <span class="codex-tier">{BIOME_NAMES[boss.biome] ?? boss.biome}</span>{' '}
+                  <span class={`boss-status-pill${vanquished ? ' vanquished' : ''}`}>
+                    {vanquished ? `Vanquished ${'★'.repeat(stars)}` : (meta?.actLabel ?? 'Boss')}
+                  </span>
                 </h3>
                 <p class="codex-meta">
                   {boss.title} ·{' '}
@@ -626,6 +667,16 @@ function BossesTab({ query, onReset }: { query: string; onReset: () => void }) {
                 );
               })}
             </ul>
+            <div class="boss-codex-foot">
+              <button
+                type="button"
+                class="quiet"
+                onClick={() => actions.openPanel('campaign')}
+                data-testid={`codex-boss-campaign-${boss.id}`}
+              >
+                {vanquished ? 'Replay in Sky-Conquest →' : 'Challenge in Sky-Conquest →'}
+              </button>
+            </div>
           </article>
         );
       })}
@@ -864,7 +915,7 @@ export const CodexPanel = memo(function CodexPanel({
             actions={actions}
           />
         ) : tab === 'troops' ? (
-          <TroopsTab query={query} tier={tier} onReset={resetFilters} />
+          <TroopsTab chronicle={chronicle} query={query} tier={tier} onReset={resetFilters} />
         ) : tab === 'structures' ? (
           <StructuresTab query={query} tier={tier} onReset={resetFilters} />
         ) : tab === 'invocations' ? (
@@ -872,7 +923,7 @@ export const CodexPanel = memo(function CodexPanel({
         ) : tab === 'factions' ? (
           <FactionsTab query={query} onReset={resetFilters} />
         ) : tab === 'bosses' ? (
-          <BossesTab query={query} onReset={resetFilters} />
+          <BossesTab campaign={campaign} query={query} onReset={resetFilters} actions={actions} />
         ) : (
           <SagaLoreTab
             campaign={campaign}
@@ -884,6 +935,14 @@ export const CodexPanel = memo(function CodexPanel({
         )}
       </div>
       <div class="row">
+        <button
+          type="button"
+          class="quiet"
+          onClick={() => actions.openPanel('warforge')}
+          data-testid="codex-to-forge"
+        >
+          Open War-Forge →
+        </button>
         <button
           type="button"
           class="primary"

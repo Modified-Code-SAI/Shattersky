@@ -10,10 +10,13 @@
 import {
   abs,
   clamp,
+  dot,
+  float,
   max,
   mix,
   normalize,
   positionLocal,
+  pow,
   sin,
   smoothstep,
   texture,
@@ -51,6 +54,7 @@ export class Sky {
   readonly #lightingMaterial: MeshBasicNodeMaterial;
   readonly #auroraStrength = uniform(0);
   readonly #emberStrength = uniform(0);
+  readonly #solarStrength = uniform(0);
   #target: CubeRenderTarget | null = null;
   #size = 0;
 
@@ -123,12 +127,34 @@ export class Sky {
       .mul(this.#emberStrength);
     const emberCol = vec3(1.15, 0.32, 0.08);
 
+    // Suncrest golden solar corona, atmospheric sun-dog halo, and desert mirage horizon glow.
+    const sunAlign = max(dot(direction, normalize(atmosphere.sunDirection)), 0);
+    const solarGlow = pow(max(sunAlign, 1e-5), float(7.0));
+    const haloRing = smoothstep(0.91, 0.955, sunAlign).mul(
+      smoothstep(0.955, 0.988, sunAlign).oneMinus(),
+    );
+    const desertBand = smoothstep(0.0, 0.2, direction.y.add(0.05)).mul(
+      smoothstep(0.14, 0.42, direction.y).oneMinus(),
+    );
+    const solarShimmer = sin(atmosphere.time.mul(0.6).add(direction.x.mul(3.2)))
+      .mul(0.12)
+      .add(0.92);
+    const solarCol = vec3(1.12, 0.82, 0.36)
+      .mul(solarGlow.mul(0.42).add(haloRing.mul(0.55)).add(desertBand.mul(0.24)))
+      .mul(solarShimmer)
+      .mul(this.#solarStrength);
+
     const skyBase = atmosphere
       .sky(direction, { sunDisc: true })
       .add(atmosphere.cloudLight.rgb.mul(starMask).mul(1.8))
       .add(auroraCol.mul(auroraIntensity).mul(0.62))
-      .add(emberCol.mul(emberBand).mul(0.42));
-    visible.colorNode = mix(skyBase, cloud.add(emberCol.mul(emberBand).mul(0.18)), cover);
+      .add(emberCol.mul(emberBand).mul(0.42))
+      .add(solarCol);
+    visible.colorNode = mix(
+      skyBase,
+      cloud.add(emberCol.mul(emberBand).mul(0.18)).add(solarCol.mul(0.28)),
+      cover,
+    );
     this.dome = new Mesh(new IcosahedronGeometry(DOME_RADIUS, 5), visible);
     this.dome.name = 'sky';
     this.dome.frustumCulled = false;
@@ -147,10 +173,11 @@ export class Sky {
     this.#lightScene.add(this.#lightDome);
   }
 
-  /** Activates biome-signature sky phenomena (Frostspire Aurora, Stormpeak volcanic glow). */
+  /** Activates biome-signature sky phenomena (Frostspire Aurora, Stormpeak volcanic glow, Suncrest solar corona). */
   setBiomePhenomena(biome: string): void {
     this.#auroraStrength.value = biome === 'frostspire' ? 1 : 0;
     this.#emberStrength.value = biome === 'stormpeak' ? 1 : 0;
+    this.#solarStrength.value = biome === 'suncrest' ? 1 : 0;
   }
 
   /** Keeps the dome centred on the camera so its edge can never be reached. */
