@@ -9349,6 +9349,36 @@ button:focus-visible,
   background: linear-gradient(180deg, rgb(34 29 22 / 90%), rgb(16 19 28 / 94%));
 }
 
+.forge-card.affordable {
+  border-color: rgb(140 229 168 / 48%);
+  box-shadow: inset 0 1px 0 rgb(140 229 168 / 16%);
+}
+
+.forge-delta-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.forge-delta-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.forge-delta-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.06rem 0.38rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #b4f5c7;
+  background: rgb(20 66 42 / 78%);
+  border: 1px solid rgb(108 228 156 / 46%);
+}
+
 .forge-card-head {
   display: flex;
   align-items: center;

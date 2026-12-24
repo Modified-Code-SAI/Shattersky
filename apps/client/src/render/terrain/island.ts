@@ -375,6 +375,23 @@ export function createRockMaterial(
   colour = colour.mul(mix(float(1), float(0.74), smoothstep(0.25, 0.9, facing.y)));
   // Creases hold dirt and shadow.
   colour = mix(colour, PALETTE_UNIFORMS.crease, crease.mul(0.7));
+  // Painterly horizontal sedimentary strata carved into steep floating cliff walls
+  // (0 extra draw calls; gives geological scale and layered hand-painted depth).
+  const cliffFace = smoothstep(0.18, 0.72, facing.y).oneMinus();
+  const strataWave = sin(world.y.mul(1.75).add(drift.r.mul(3.1)).add(dab.g.mul(0.9)))
+    .mul(0.5)
+    .add(0.5);
+  const strataBand = smoothstep(0.28, 0.76, strataWave);
+  const strataEdge = smoothstep(0.42, 0.56, strataWave).mul(
+    smoothstep(0.56, 0.72, strataWave).oneMinus(),
+  );
+  colour = colour.mul(
+    mix(
+      float(1),
+      mix(float(0.89), float(1.07), strataBand).sub(strataEdge.mul(0.08)),
+      cliffFace.mul(0.75),
+    ),
+  );
   // The underside sits in its own shade and cools toward the tip.
   colour = colour.mul(mix(vec3(1), vec3(0.66, 0.72, 0.82), smoothstep(0.1, 0.9, depth)));
 

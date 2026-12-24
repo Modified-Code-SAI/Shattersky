@@ -5,7 +5,7 @@
  * All upgrades and equipped relics directly empower Campaign & Solo raids in
  * the deterministic simulation kernel while keeping PvP matches strictly fair.
  */
-import { EXPEDITION_RELICS, GAME_DATA, relicById, type UnitDef } from '@shattersky/data';
+import { EXPEDITION_RELICS, GAME_DATA, relicById } from '@shattersky/data';
 import { memo } from 'preact/compat';
 import { useState } from 'preact/hooks';
 import {
@@ -37,6 +37,12 @@ import { DEFAULT_PARAGON, type ParagonId } from '../game/paragons.ts';
 import type { UiActions } from './actions.ts';
 import { Bar } from './Bar.tsx';
 import { formatRelicModifierTags } from './ExpeditionHud.tsx';
+import {
+  invocationDeltaChips,
+  invocationRankStats,
+  unitDeltaChips,
+  unitRankStats,
+} from './forge-stats.ts';
 import { amount, roman } from './format.ts';
 import { Modal } from './Menus.tsx';
 import { Portrait } from './Portrait.tsx';
@@ -94,20 +100,6 @@ function RankStars({ rank, max = MAX_FORGE_RANK }: { rank: number; max?: number 
   );
 }
 
-function unitRankStats(unit: UnitDef, rank: number): string {
-  const idx = Math.max(0, Math.min(unit.levels.length - 1, rank - 1));
-  const lvl = unit.levels[idx];
-  if (lvl === undefined) return '';
-  if (unit.attack !== undefined && lvl.damage > 0) {
-    const dps = Math.round((lvl.damage * 1000) / Math.max(1, unit.attack.cooldownMs));
-    return `${lvl.hp} HP · ${dps} DPS`;
-  }
-  if (lvl.heal !== undefined && lvl.heal > 0) {
-    return `${lvl.hp} HP · ${lvl.heal} Heal`;
-  }
-  return `${lvl.hp} HP`;
-}
-
 export const WarForgeModal = memo(function WarForgeModal({
   chronicle,
   mastery = emptyMasteryProgress(),
@@ -150,6 +142,20 @@ export const WarForgeModal = memo(function WarForgeModal({
     (talentRank(chronicle, 'nav_bounty') * 0.1 + resonanceXp + heroPerks.xpMultiplierDelta) * 100,
   );
   const forgedCount = Object.values(chronicle.forgeRanks).filter((r) => r >= 2).length;
+  const readyTroopUpgrades = GAME_DATA.units.filter((unit) => {
+    const r = forgeRankOf(chronicle, unit.id);
+    const maxR = Math.min(MAX_FORGE_RANK, unit.levels.length);
+    if (r >= maxR) return false;
+    const c = forgeUpgradeCost(chronicle, unit.id);
+    return c !== null && chronicle.crowns >= c.crowns && chronicle.dust >= c.dust;
+  }).length;
+  const readyInvUpgrades = GAME_DATA.invocations.filter((inv) => {
+    const r = forgeRankOf(chronicle, inv.id);
+    const maxR = Math.min(MAX_FORGE_RANK, 1 + (inv.upgrades?.length ?? 0));
+    if (r >= maxR) return false;
+    const c = forgeUpgradeCost(chronicle, inv.id);
+    return c !== null && chronicle.crowns >= c.crowns && chronicle.dust >= c.dust;
+  }).length;
 
   return (
     <Modal
@@ -279,6 +285,9 @@ export const WarForgeModal = memo(function WarForgeModal({
                   data-testid="forge-filter-troops"
                 >
                   Troops ({GAME_DATA.units.length})
+                  {readyTroopUpgrades > 0 ? (
+                    <span class="tab-pill-badge">{readyTroopUpgrades}</span>
+                  ) : null}
                 </button>
                 <button
                   type="button"
@@ -287,6 +296,9 @@ export const WarForgeModal = memo(function WarForgeModal({
                   data-testid="forge-filter-invocations"
                 >
                   Invocations ({GAME_DATA.invocations.length})
+                  {readyInvUpgrades > 0 ? (
+                    <span class="tab-pill-badge">{readyInvUpgrades}</span>
+                  ) : null}
                 </button>
               </div>
               <span class="dim small" data-testid="forge-mastery-perks">
@@ -308,10 +320,11 @@ export const WarForgeModal = memo(function WarForgeModal({
                     cost !== null && chronicle.crowns >= cost.crowns && chronicle.dust >= cost.dust;
                   const currentStats = unitRankStats(unit, rank);
                   const nextStats = cost !== null ? unitRankStats(unit, cost.nextRank) : null;
+                  const deltas = cost !== null ? unitDeltaChips(unit, rank, cost.nextRank) : [];
                   return (
                     <article
                       key={unit.id}
-                      class={`forge-card${rank >= maxRank ? ' maxed' : ''}`}
+                      class={`forge-card${rank >= maxRank ? ' maxed' : canAfford ? ' affordable' : ''}`}
                       data-testid={`forge-card-${unit.id}`}
                     >
                       <div class="forge-card-head">
@@ -326,9 +339,20 @@ export const WarForgeModal = memo(function WarForgeModal({
                         <strong>Rank {roman(rank)}:</strong> {currentStats}
                       </p>
                       {nextStats !== null && cost !== null ? (
-                        <p class="forge-next-line small">
-                          Next (Rank {roman(cost.nextRank)}): {nextStats}
-                        </p>
+                        <div class="forge-delta-block">
+                          <p class="forge-next-line small">
+                            Next (Rank {roman(cost.nextRank)}): {nextStats}
+                          </p>
+                          {deltas.length > 0 ? (
+                            <div class="forge-delta-chips" data-testid={`forge-deltas-${unit.id}`}>
+                              {deltas.map((chip) => (
+                                <span key={chip} class="forge-delta-chip">
+                                  {chip}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
                       ) : (
                         <p class="forge-max-line small">Masterwork Rank Achieved</p>
                       )}
@@ -360,10 +384,14 @@ export const WarForgeModal = memo(function WarForgeModal({
                   const cost = rank < maxRank ? forgeUpgradeCost(chronicle, inv.id) : null;
                   const canAfford =
                     cost !== null && chronicle.crowns >= cost.crowns && chronicle.dust >= cost.dust;
+                  const currentStats = invocationRankStats(inv, rank);
+                  const nextStats = cost !== null ? invocationRankStats(inv, cost.nextRank) : null;
+                  const deltas =
+                    cost !== null ? invocationDeltaChips(inv, rank, cost.nextRank) : [];
                   return (
                     <article
                       key={inv.id}
-                      class={`forge-card${rank >= maxRank ? ' maxed' : ''}`}
+                      class={`forge-card${rank >= maxRank ? ' maxed' : canAfford ? ' affordable' : ''}`}
                       data-testid={`forge-card-${inv.id}`}
                     >
                       <div class="forge-card-head">
@@ -377,8 +405,26 @@ export const WarForgeModal = memo(function WarForgeModal({
                         </div>
                       </div>
                       <p class="forge-stat-line small">
-                        Enhances {inv.name} spell strength &amp; scaling in Campaign raids.
+                        <strong>Rank {roman(rank)}:</strong> {currentStats}
                       </p>
+                      {nextStats !== null && cost !== null ? (
+                        <div class="forge-delta-block">
+                          <p class="forge-next-line small">
+                            Next (Rank {roman(cost.nextRank)}): {nextStats}
+                          </p>
+                          {deltas.length > 0 ? (
+                            <div class="forge-delta-chips" data-testid={`forge-deltas-${inv.id}`}>
+                              {deltas.map((chip) => (
+                                <span key={chip} class="forge-delta-chip">
+                                  {chip}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <p class="forge-max-line small">Masterwork Rank Achieved</p>
+                      )}
                       <div class="forge-card-foot">
                         {cost !== null ? (
                           <button
