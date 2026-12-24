@@ -113,6 +113,7 @@ export class Skyship {
   /** True until the first frame after an island came on screen. */
   #first = true;
   #rotorAngle = 0;
+  #exhaustCarry = 0;
 
   constructor(library: SurfaceLibrary, particles: Particles, models?: ModelLibrary) {
     this.#particles = particles;
@@ -287,6 +288,53 @@ export class Skyship {
     _engine.set(ENGINE.x, ENGINE.y, ENGINE.z).applyMatrix4(this.group.matrixWorld);
     this.#particles.show(_engine.x, _engine.y, _engine.z, 2.3, 0x8fe2ff, 1.65, 0.52 * thrust);
     this.#particles.show(_engine.x, _engine.y, _engine.z, 0.85, 0xe8fbff, 4.2, 0.92 * thrust);
+
+    // Gentle streaming aether thruster wake & golden sparks trailing from the stern engine.
+    const cap = typeof this.#particles.capacity === 'number' ? this.#particles.capacity : 1408;
+    if (this.#particles.count < cap * 0.65) {
+      const rate = 4.5 + this.#away * 7.5;
+      this.#exhaustCarry = Math.min(2, this.#exhaustCarry + seconds * rate);
+      const random = this.#particles.random;
+      const backX = -Math.sin(pose.yaw);
+      const backZ = -Math.cos(pose.yaw);
+      while (this.#exhaustCarry >= 1) {
+        this.#exhaustCarry -= 1;
+        const speed = 1.6 + this.#away * 2.4 + random() * 0.9;
+        const spark = random() < 0.45;
+        if (spark) {
+          this.#particles.light({
+            x: _engine.x + (random() - 0.5) * 0.35,
+            y: _engine.y + (random() - 0.5) * 0.25,
+            z: _engine.z + (random() - 0.5) * 0.35,
+            vx: backX * speed + (random() - 0.5) * 0.55,
+            vy: 0.15 + (random() - 0.4) * 0.4,
+            vz: backZ * speed + (random() - 0.5) * 0.55,
+            size: 0.14 + random() * 0.12,
+            grow: 0.04,
+            life: 0.75 + random() * 0.45,
+            colour: random() < 0.68 ? 0x8be9ff : 0xffe494,
+            bright: 2.2,
+            alpha: 0.78 * thrust,
+            drag: 0.45,
+          });
+        } else {
+          this.#particles.dust({
+            x: _engine.x + (random() - 0.5) * 0.4,
+            y: _engine.y + (random() - 0.5) * 0.25,
+            z: _engine.z + (random() - 0.5) * 0.4,
+            vx: backX * (speed * 0.85) + (random() - 0.5) * 0.35,
+            vy: 0.22 + random() * 0.25,
+            vz: backZ * (speed * 0.85) + (random() - 0.5) * 0.35,
+            size: 0.45 + random() * 0.35,
+            grow: 1.35,
+            life: 1.15 + random() * 0.5,
+            colour: 0xd9f2ff,
+            alpha: 0.22 * thrust,
+            drag: 0.55,
+          });
+        }
+      }
+    }
 
     // Soft warm glow halos on the swaying bow and stern lanterns.
     const flicker = 0.85 + Math.sin(time * 7.3) * 0.12;

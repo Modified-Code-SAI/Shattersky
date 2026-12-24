@@ -200,15 +200,20 @@ export const VaultModal = memo(function VaultModal({
       <div class="scroll vault-body">
         {tab === 'chests' ? (
           <div class="vault-chests-pane">
-            <div class="pity-banner" data-testid="vault-pity">
+            <div
+              class={`pity-banner${synced.vaultPity >= VAULT_HARD_PITY_CAP - 1 ? ' hard-pity-next' : synced.vaultPity >= VAULT_SOFT_PITY_START ? ' soft-pity' : ''}`}
+              data-testid="vault-pity"
+            >
               <div class="pity-banner-head">
                 <strong>
                   Legendary Reliquary Pity: {synced.vaultPity} / {VAULT_HARD_PITY_CAP}
                 </strong>
                 <span class="dim small">
-                  {synced.vaultPity >= VAULT_SOFT_PITY_START
-                    ? 'Soft Pity ACTIVE (+18% Legendary odds per open!)'
-                    : `Soft Pity starts at ${VAULT_SOFT_PITY_START} · Guaranteed Legendary on #${VAULT_HARD_PITY_CAP}`}
+                  {synced.vaultPity >= VAULT_HARD_PITY_CAP - 1
+                    ? '✦ NEXT CHEST GUARANTEED LEGENDARY RELIC!'
+                    : synced.vaultPity >= VAULT_SOFT_PITY_START
+                      ? 'Soft Pity ACTIVE (+18% Legendary odds per open!)'
+                      : `Soft Pity starts at ${VAULT_SOFT_PITY_START} · Guaranteed Legendary on #${VAULT_HARD_PITY_CAP}`}
                 </span>
               </div>
               <div class="pity-bar">
@@ -242,14 +247,39 @@ export const VaultModal = memo(function VaultModal({
                     </span>
                     <h3>Vault Rewards Claimed</h3>
                   </div>
-                  <button
-                    type="button"
-                    class="quiet"
-                    onClick={() => actions.dismissVaultReveal?.()}
-                    data-testid="vault-reveal-dismiss"
-                  >
-                    Clear Stage
-                  </button>
+                  <div class="vault-reveal-actions" data-testid="vault-reveal-actions">
+                    {synced.keys[reveal.tier] > 0 ? (
+                      <button
+                        type="button"
+                        class="primary"
+                        onClick={() => actions.openVaultChest?.(reveal.tier, false)}
+                        data-testid="vault-open-another"
+                      >
+                        Open Another ({synced.keys[reveal.tier]} left)
+                      </button>
+                    ) : null}
+                    {reveal.cards.some((c) => c.kind === 'relic') ? (
+                      <button
+                        type="button"
+                        class="quiet vault-equip-cta"
+                        onClick={() => {
+                          actions.dismissVaultReveal?.();
+                          actions.openPanel('warforge');
+                        }}
+                        data-testid="vault-equip-relic-cta"
+                      >
+                        Equip Relic in War-Forge →
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      class="quiet"
+                      onClick={() => actions.dismissVaultReveal?.()}
+                      data-testid="vault-reveal-dismiss"
+                    >
+                      Clear Stage
+                    </button>
+                  </div>
                 </div>
                 <div class="vault-card-grid">
                   {reveal.cards.map((card, idx) => (

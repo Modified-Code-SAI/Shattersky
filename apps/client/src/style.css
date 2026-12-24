@@ -10758,3 +10758,49 @@ button.quiet.frontier-jump-btn.active {
   line-height: 1.25;
   text-align: left;
 }
+
+/* --- Cycle 17: Astrolabe Vault Rapid-Open Chain & Pity Escalation Glow --- */
+.pity-banner.soft-pity {
+  border-color: rgb(244 205 120 / 62%);
+  box-shadow: inset 0 0 18px rgb(244 205 120 / 10%);
+}
+
+.pity-banner.hard-pity-next {
+  border-color: rgb(255 216 117 / 88%);
+  background: linear-gradient(90deg, rgb(52 34 22 / 92%), rgb(34 22 48 / 92%));
+  box-shadow: 0 0 18px rgb(255 216 117 / 24%);
+}
+
+.pity-banner.hard-pity-next .pity-banner-head span {
+  color: #ffe89e;
+  font-weight: 800;
+}
+
+.vault-reveal-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.32rem;
+}
+
+.vault-reveal-actions button {
+  padding: 0.28rem 0.6rem;
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.vault-card-grid {
+  grid-template-columns: repeat(auto-fit, minmax(8.4rem, 1fr));
+}
+
+button.quiet.vault-equip-cta {
+  border: 1px solid rgb(110 227 166 / 54%);
+  background: rgb(110 227 166 / 12%);
+  color: #93f3bd;
+  font-weight: 700;
+}
+
+button.quiet.vault-equip-cta:hover {
+  background: rgb(110 227 166 / 22%);
+}
