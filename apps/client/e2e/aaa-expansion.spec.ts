@@ -171,6 +171,15 @@ test('Live Campaign raid displays Bonus Objectives tracker and Warden Account di
   await expect(page.getByTestId('raid-objectives')).toContainText('Command your Paragon');
   await expect(page.getByTestId('raid-objectives')).toContainText('Total Ruin (3 ★)');
 
+  // Retreat to verify post-raid Warden Level XP progress bar renders cleanly inside the receipt.
+  await page.getByTestId('retreat').click();
+  await expect(page.getByTestId('result-warden-progress')).toBeVisible();
+  await page.getByTestId('to-menu').click();
+
+  // Open Home Citadel and verify live Citadel Defense Rating badge renders cleanly.
+  await page.getByTestId('menu-build').click();
+  await expect(page.getByTestId('citadel-defense-rating')).toBeVisible();
+
   expect(errors).toEqual([]);
 });
 

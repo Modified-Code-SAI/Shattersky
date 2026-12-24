@@ -5,7 +5,12 @@
 import { SIGILS, type RaidEndReason, type Sigil } from '@shattersky/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CampaignMission } from '../game/campaign.ts';
-import { emptyChronicle, type RaidRewardReceipt, type WardenChronicle } from '../game/chronicle.ts';
+import {
+  emptyChronicle,
+  wardenLevelSummary,
+  type RaidRewardReceipt,
+  type WardenChronicle,
+} from '../game/chronicle.ts';
 import type { RaidBreakdownModel, RaidContribution } from '../game/raid-recap.ts';
 import { postRaidAdvice } from '../game/tactical-coach.ts';
 import type { UiActions } from './actions.ts';
@@ -523,6 +528,26 @@ export function RaidHud({
                   ))}
                 </ul>
               ) : null}
+              {(() => {
+                const lv = wardenLevelSummary(chronicle.xp);
+                return (
+                  <div class="result-warden-progress" data-testid="result-warden-progress">
+                    <div class="result-warden-head">
+                      <strong>
+                        Warden Lv. {lv.level} · {lv.title}
+                      </strong>
+                      <span class="dim small">
+                        {lv.nextLevelXp > 0
+                          ? `${amount(lv.currentLevelXp)} / ${amount(lv.nextLevelXp)} XP · Next Lv: +1 Talent & Gilded Key`
+                          : `${amount(lv.xp)} XP · Max Warden Level`}
+                      </span>
+                    </div>
+                    <div class="warden-xp-track">
+                      <Bar share={lv.progress} />
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           ) : null}
           {model.kind === 'skirmish' && model.sigils.length > model.renownSigils ? (

@@ -26,6 +26,56 @@ export const ACCOUNT_STORAGE_KEY = 'shattersky.account.v1';
 export const LEGACY_BLUEPRINT_KEY = 'shattersky.blueprint.v1';
 const MAX_PIECES = 400;
 
+export interface CitadelDefenseSummary {
+  readonly rating: number;
+  readonly grade: 'Outpost' | 'Fortified' | 'Bastion' | 'Citadel' | 'Sovereign Keep';
+  readonly defenses: number;
+  readonly traps: number;
+  readonly walls: number;
+}
+
+/**
+ * Computes a deterministic Citadel Defense Power rating from the stronghold's
+ * standing categories, Ascension Tier, and active synergy count.
+ */
+export function citadelDefenseSummary(
+  pieces: readonly { readonly category: string; readonly owned: number }[],
+  tier: number,
+  synergyCount = 0,
+): CitadelDefenseSummary {
+  let defenses = 0;
+  let traps = 0;
+  let walls = 0;
+  let economy = 0;
+  for (const p of pieces) {
+    const n = Math.max(0, Math.floor(p.owned));
+    if (p.category === 'defense') defenses += n;
+    else if (p.category === 'trap') traps += n;
+    else if (p.category === 'wall') walls += n;
+    else if (p.category === 'resource' || p.category === 'army') economy += n;
+  }
+  const safeTier = Math.max(1, Math.min(5, Math.floor(tier)));
+  const rating =
+    250 +
+    safeTier * 140 +
+    defenses * 115 +
+    traps * 55 +
+    walls * 14 +
+    economy * 22 +
+    Math.max(0, synergyCount) * 85;
+  const grade: CitadelDefenseSummary['grade'] =
+    rating >= 2400
+      ? 'Sovereign Keep'
+      : rating >= 1700
+        ? 'Citadel'
+        : rating >= 1150
+          ? 'Bastion'
+          : rating >= 700
+            ? 'Fortified'
+            : 'Outpost';
+  return { rating, grade, defenses, traps, walls };
+}
+
 /** The layout standing on an island right now. */
 export function layoutOf(world: WorldView, island: number): StructureSetup[] {
   const layout: StructureSetup[] = [];

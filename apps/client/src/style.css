@@ -10540,3 +10540,55 @@ button.quiet.frontier-jump-btn.active {
     grid-template-columns: 1fr;
   }
 }
+
+/* --- Cycle 13: Post-Raid Warden XP Bar & Home Citadel Defense Rating --- */
+.result-warden-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  margin-top: 0.42rem;
+  padding-top: 0.42rem;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+}
+
+.result-warden-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-size: 0.76rem;
+}
+
+.result-warden-head strong {
+  color: #ffe8a3;
+}
+
+.citadel-defense-badge {
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+  padding: 0.38rem 0.56rem;
+  margin-bottom: 0.48rem;
+  border-radius: var(--radius-small);
+  background: rgb(244 205 120 / 8%);
+  border: 1px solid rgb(244 205 120 / 34%);
+}
+
+.citadel-defense-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.citadel-defense-top strong {
+  font-size: 0.82rem;
+  color: #ffe79e;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keep voice captions legible below the centered Raid Result modal so buttons are never obstructed. */
+#hud:has(.result) .caption {
+  bottom: 1.25rem;
+}

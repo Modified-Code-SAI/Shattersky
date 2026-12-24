@@ -3,6 +3,7 @@ import type { Command, StructureSetup } from '@shattersky/protocol';
 import { createSim } from '@shattersky/sim';
 import { describe, expect, it } from 'vitest';
 import {
+  citadelDefenseSummary,
   isBuildable,
   layoutOf,
   loadBlueprint,
@@ -91,6 +92,31 @@ describe('blueprints', () => {
     // Two buildings on the same ground.
     const clash = [...LAYOUT, { ...LAYOUT[1], facing: 0 } as StructureSetup];
     expect(isBuildable({ tier: 1, layout: clash })).toBe(false);
+  });
+  it('computes deterministic Citadel Defense Ratings across fortification grades', () => {
+    const starter = citadelDefenseSummary(
+      [
+        { category: 'defense', owned: 1 },
+        { category: 'wall', owned: 6 },
+      ],
+      1,
+      0,
+    );
+    expect(starter.grade).toBe('Outpost');
+    expect(starter.defenses).toBe(1);
+    expect(starter.walls).toBe(6);
+
+    const fortress = citadelDefenseSummary(
+      [
+        { category: 'defense', owned: 10 },
+        { category: 'trap', owned: 6 },
+        { category: 'wall', owned: 28 },
+      ],
+      5,
+      3,
+    );
+    expect(fortress.grade).toBe('Sovereign Keep');
+    expect(fortress.rating).toBeGreaterThan(2400);
   });
 });
 

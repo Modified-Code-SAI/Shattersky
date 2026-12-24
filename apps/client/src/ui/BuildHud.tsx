@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { StructureCategory } from '@shattersky/data';
+import { citadelDefenseSummary } from '../game/blueprint.ts';
 import { PRESETS } from '../game/presets.ts';
 import type { DrawerTab, FrontMeaning } from '../game/tools/build-tool.ts';
 import { BIOME_LIST } from '../render/biomes.ts';
@@ -942,6 +943,24 @@ export function BuildHud({
             </span>
           ) : null}
         </p>
+        {model.sandbox
+          ? (() => {
+              const def = citadelDefenseSummary(model.cards, model.tier, model.synergyCount ?? 0);
+              return (
+                <div class="citadel-defense-badge" data-testid="citadel-defense-rating">
+                  <div class="citadel-defense-top">
+                    <span class="dim small">Defense Rating</span>
+                    <strong>
+                      {def.rating} · {def.grade}
+                    </strong>
+                  </div>
+                  <span class="dim small">
+                    {def.defenses} Defenses · {def.traps} Traps · {def.walls} Walls
+                  </span>
+                </div>
+              );
+            })()
+          : null}
         {!model.sandbox && model.canQuickBlueprint === true ? (
           <button
             type="button"
