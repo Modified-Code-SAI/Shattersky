@@ -4,7 +4,7 @@
  * 60 tactical bonus objectives, 12 Biome Star Milestone Treasure Chests,
  * Standard / Heroic / Mythic difficulty tiers, and four Boss Titan Fortresses.
  */
-import { GAME_DATA } from '@shattersky/data';
+import { GAME_DATA, bossTitanById } from '@shattersky/data';
 import { memo } from 'preact/compat';
 import { useState } from 'preact/hooks';
 import {
@@ -38,6 +38,7 @@ import { DEFAULT_PARAGON, PARAGON_THEMES, type ParagonId } from '../game/paragon
 import { STORY_SCENES, actForBiome, storyMetaForMission, type StoryScene } from '../game/story.ts';
 import { BIOMES, BIOME_LIST, type BiomeId } from '../render/biomes.ts';
 import type { UiActions } from './actions.ts';
+import { telegraphBadgeInfo } from './BossBar.tsx';
 import { briefingCommanderQuote, defaultSelectedMissionId } from './campaign-map.ts';
 import { CampaignMap } from './CampaignMap.tsx';
 import { amount, roman } from './format.ts';
@@ -560,6 +561,47 @@ export const CampaignModal = memo(function CampaignModal({
                 </ul>
               </div>
             ) : null}
+
+            {selectedMission.isBoss || effectiveDifficulty === 'mythic'
+              ? (() => {
+                  const bossDef = bossTitanById(act.bossTitanId);
+                  const trophyEarned = (progress.stars[selectedMission.id] ?? 0) > 0;
+                  return (
+                    <div
+                      class="briefing-boss-dossier"
+                      style={{ '--boss-accent': bossDef.accentHex }}
+                      data-testid="briefing-boss-dossier"
+                    >
+                      <div class="boss-dossier-head">
+                        <span class="boss-dossier-tag">Boss Titan Encounter</span>
+                        <strong>
+                          {bossDef.name} · <span class="dim">{bossDef.title}</span>
+                        </strong>
+                        <span class={`boss-trophy-pill${trophyEarned ? ' earned' : ''}`}>
+                          {trophyEarned
+                            ? '3D Citadel Monument Erected ✓'
+                            : 'Victory Unlocks 3D Citadel Trophy Monument'}
+                        </span>
+                      </div>
+                      <div class="boss-dossier-phases">
+                        {bossDef.phaseAttacks.map((atk, idx) => {
+                          const info = telegraphBadgeInfo(atk.kind);
+                          return (
+                            <span
+                              key={atk.name}
+                              class="boss-phase-chip"
+                              title={`Phase ${roman(idx + 1)} · ${atk.name}: ${info.counter}`}
+                            >
+                              <strong>P{roman(idx + 1)}</strong> {info.shape} {atk.name}
+                              <small>{info.counter}</small>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()
+              : null}
 
             <div class="briefing-army-strip" data-testid="briefing-army-roster">
               <div class="briefing-army-head">

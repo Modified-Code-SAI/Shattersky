@@ -10592,3 +10592,92 @@ button.quiet.frontier-jump-btn.active {
 #hud:has(.result) .caption {
   bottom: 1.25rem;
 }
+
+/* --- Cycle 14: Campaign Boss Titan Encounter Dossier --- */
+.briefing-boss-dossier {
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+  padding: 0.52rem 0.66rem;
+  border-radius: var(--radius-small);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--boss-accent, #f4cd78) 14%, rgb(12 16 26 / 88%)),
+    rgb(12 16 26 / 86%)
+  );
+  border: 1px solid color-mix(in srgb, var(--boss-accent, #f4cd78) 54%, var(--edge));
+}
+
+.boss-dossier-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.42rem;
+  font-size: 0.78rem;
+}
+
+.boss-dossier-tag {
+  padding: 0.1rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #161108;
+  background: var(--boss-accent, #f4cd78);
+}
+
+.boss-trophy-pill {
+  margin-left: auto;
+  padding: 0.12rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #ffe8a3;
+  background: rgb(244 205 120 / 12%);
+  border: 1px solid rgb(244 205 120 / 42%);
+}
+
+.boss-trophy-pill.earned {
+  color: #93f3bd;
+  background: rgb(94 232 156 / 12%);
+  border-color: rgb(94 232 156 / 48%);
+}
+
+.boss-dossier-phases {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.34rem;
+}
+
+.boss-phase-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  padding: 0.28rem 0.44rem;
+  border-radius: 0.32rem;
+  background: rgb(8 12 20 / 68%);
+  border: 1px solid rgb(255 255 255 / 10%);
+  font-size: 0.7rem;
+  color: #edf3fb;
+}
+
+.boss-phase-chip strong {
+  color: var(--boss-accent, #ffe082);
+  font-size: 0.66rem;
+}
+
+.boss-phase-chip small {
+  color: var(--ink-dim);
+  font-size: 0.64rem;
+}
+
+@media (max-width: 720px) {
+  .boss-dossier-phases {
+    grid-template-columns: 1fr;
+  }
+
+  .boss-trophy-pill {
+    margin-left: 0;
+  }
+}

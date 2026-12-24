@@ -771,6 +771,36 @@ export class EffectDirector {
         this.#jolt(sx, sz, 0.22);
         break;
       }
+      case 'raidEnded': {
+        // Choreographed 3D Victory Starfire Fireworks Cascade on 1-3 Sigil victories.
+        if (event.sigils.length === 0) break;
+        const ship = this.#lookup.ship?.(_ship) ?? null;
+        const cx = ship !== null ? ship.x : 22;
+        const cy = ship !== null ? ship.y + FLARE_HEIGHT + 1.4 : 11.5;
+        const cz = ship !== null ? ship.z : 22;
+        const totalRuin = event.sigils.length >= 3 || event.reason === 'ruin';
+        const burstCount = this.#reducedMotion ? 1 : totalRuin ? 5 : 3;
+        const palette = [GOLD, 0x7ee6ff, 0xffe494, 0x7bf0a8, 0xd89eff];
+        for (let i = 0; i < burstCount; i += 1) {
+          const wait = i * 0.28;
+          const angle = i * 2.09 + 0.35;
+          const spread = i === 0 ? 0 : totalRuin ? 4.8 : 3.2;
+          const bx = cx + Math.cos(angle) * spread;
+          const by = cy + (i % 2 === 0 ? 1.8 : 3.1);
+          const bz = cz + Math.sin(angle) * spread;
+          const col = palette[i % palette.length] ?? GOLD;
+          this.#later.push({
+            wait,
+            show: () => {
+              this.#emitFlash(bx, by, bz, totalRuin ? 4.8 : 3.4, col, 4.6, 0.38);
+              this.#emitFlashLight(bx, by, bz, col, 18, 18, 0.45);
+              this.#sparks(bx, by, bz, busy ? 10 : totalRuin ? 26 : 18, col, 7.2, 0.15);
+              this.#sparks(bx, by, bz, busy ? 5 : 12, 0xffffff, 4.6, 0.11);
+            },
+          });
+        }
+        break;
+      }
       case 'trapSprung': {
         const x = toFloat(event.at.x);
         const z = toFloat(event.at.y);

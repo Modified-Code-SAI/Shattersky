@@ -29,6 +29,11 @@ test('4-Act Story Campaign displays Acts, Milestones, Objectives & playable Stor
   await expect(page.getByTestId('campaign-next-frontier')).toBeVisible();
   await expect(page.getByTestId('campaign-story-log')).toBeVisible();
 
+  // Select Act I Boss Fortress (hm-3) to verify Boss Titan Encounter Dossier renders phase counters & Trophy status.
+  await page.getByTestId('campaign-mission-hm-3').click();
+  await expect(page.getByTestId('briefing-boss-dossier')).toBeVisible();
+  await expect(page.getByTestId('briefing-boss-dossier')).toContainText('Sylvaron');
+
   // Replay an Act I story scene and advance through dialogue to completion.
   await page.getByTestId('story-replay-act1-open').click();
   const dialogue = page.getByTestId('story-dialogue');
